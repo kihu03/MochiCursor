@@ -366,7 +366,13 @@ impl Cat {
             f.origin += v * (1. - (-PURSUIT * dt).exp());
             // Short corrections are a shuffle of the paws, not a change of heading.
             let diff = if distance > 0.3 * px {
-                wrap(v.x.atan2(v.y) - f.pose.yaw)
+                let d = wrap(v.x.atan2(v.y) - f.pose.yaw);
+                // Almost straight behind, keep turning the way it already turns.
+                if d.abs() > 2.2 && d * self.turn < 0. {
+                    d - TAU * d.signum()
+                } else {
+                    d
+                }
             } else {
                 0.
             };

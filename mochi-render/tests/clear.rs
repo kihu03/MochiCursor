@@ -65,7 +65,8 @@ fn play(gpu: &mut Renderer, pixels: f32, seed: u32, late: usize) -> (usize, Vec<
         let from = hand.at;
         let kind = step % 8;
         let reach = [500., 120., 60., 260., 30., 1900., 160., 90.][kind];
-        let mut to = from + Vec2::from_angle(hand.random() * 6.283) * reach * hand.random();
+        let mut to =
+            from + Vec2::from_angle(hand.random() * std::f32::consts::TAU) * reach * hand.random();
         if matches!(kind, 1 | 3 | 6) {
             to = from + (cat.frame().origin - Vec2::Y * 30. - from).normalize_or_zero() * reach;
         }
