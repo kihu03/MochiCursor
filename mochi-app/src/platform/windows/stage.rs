@@ -25,6 +25,10 @@ const MIDDLE: f32 = 0.86;
 const LASER: f32 = 48.;
 /// Radius Mochi stays out of: the dot, its glow and a small gap.
 const DOT: f32 = 14.;
+/// Mochi may reach this far onto a neighbouring monitor, at 100% scaling.
+const NEIGHBOUR: f32 = 170.;
+/// Extra room for the white outline, in Mochi's units.
+const RIM: f32 = 0.03;
 
 struct Screen {
     work: [f32; 4],
@@ -41,13 +45,54 @@ impl Screen {
             check(GetMonitorInfoW(monitor, &mut info))?;
             let (mut x, mut y) = (96, 96);
             GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y);
-            let r = info.rcWork;
+            let scale = x as f32 / 96.;
+            let sides = |r: RECT| [r.left, r.top, r.right, r.bottom];
+            let reach = (NEIGHBOUR * scale) as i32;
+            let work = widen(
+                sides(info.rcMonitor),
+                sides(info.rcWork),
+                p,
+                reach,
+                |x, y| !MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL).is_null(),
+            );
             Ok(Self {
-                work: [r.left, r.top, r.right, r.bottom].map(|v| v as f32),
-                scale: x as f32 / 96.,
+                work: work.map(|v| v as f32),
+                scale,
             })
         }
     }
+}
+/// Let Mochi stand across the seam to the next monitor, unless there is a
+/// taskbar or a gap: `there` tells whether a point is on any monitor.
+fn widen(
+    whole: [i32; 4],
+    mut work: [i32; 4],
+    p: POINT,
+    reach: i32,
+    there: impl Fn(i32, i32) -> bool,
+) -> [i32; 4] {
+    for (side, out) in [(0, -reach), (2, reach)] {
+        // The whole height of Mochi has to fit on the other side.
+        let x = whole[side] + out;
+        let open = [-reach, 0, reach / 2].into_iter().all(|dy| {
+            let y = (p.y + dy).clamp(whole[1], whole[3] - 1);
+            there(x, y) && there(whole[side] + out.signum(), y)
+        });
+        if open && work[side] == whole[side] {
+            work[side] = x;
+        }
+    }
+    for (side, out) in [(1, -reach), (3, reach)] {
+        let y = whole[side] + out;
+        let open = [-reach / 2, 0, reach / 2].into_iter().all(|dx| {
+            let x = (p.x + dx).clamp(whole[0], whole[2] - 1);
+            there(x, y) && there(x, whole[side] + out.signum())
+        });
+        if open && work[side] == whole[side] {
+            work[side] = y;
+        }
+    }
+    work
 }
 
 fn full_screen_game() -> bool {
@@ -96,6 +141,7 @@ pub fn run(
     let mut frames = 0u32;
     let mut work = Duration::ZERO;
     let mut retries = 0;
+    let mut rested = false;
 
     loop {
         loop {
@@ -128,6 +174,8 @@ pub fn run(
             }
             cursor.apply(None)?;
             pump(200);
+            // Clicks and scrolling meanwhile were not meant for Mochi.
+            let _ = pointer.read(elapsed);
             last = Instant::now();
             continue;
         }
@@ -170,10 +218,22 @@ pub fn run(
             cursor.apply(now.settings.laser.then_some(side))?;
         }
         let pixels = now.settings.size.pixels() * screen.scale;
-        mochi.layout(pixels, DOT * screen.scale, screen.work);
-        hand.touch(mochi);
-        let dt = last.elapsed();
+        let rim = if now.settings.outline {
+            RIM * pixels
+        } else {
+            0.
+        };
+        mochi.layout(pixels, DOT * screen.scale + rim, screen.work);
+        let mut dt = last.elapsed();
         last = Instant::now();
+        // Whatever the hand did just now, it did after Mochi's long blink.
+        let usual = Duration::from_millis(17);
+        if rested && dt > usual {
+            mochi.advance((dt - usual).as_secs_f32());
+            dt = usual;
+        }
+        rested = rest > 0;
+        hand.touch(mochi);
         mochi.advance(dt.as_secs_f32());
         for sound in mochi.sounds() {
             // Right clicks are part of work: do not answer every one aloud.
@@ -226,5 +286,34 @@ pub fn run(
                 std::thread::sleep(Duration::from_millis(8));
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn mochi_may_cross_a_seam_but_not_a_gap_or_a_taskbar() {
+        let whole = [0, 0, 1920, 1080];
+        let work = [0, 0, 1920, 1040];
+        // A second monitor to the left that starts 300 px lower.
+        let there = |x: i32, y: i32| {
+            (0..1920).contains(&x) && (0..1080).contains(&y)
+                || (-1920..0).contains(&x) && (300..1380).contains(&y)
+        };
+        let at = |x, y| widen(whole, work, POINT { x, y }, 170, there);
+        assert_eq!(at(5, 700), [-170, 0, 1920, 1040]);
+        // Too high up: the other monitor is not there.
+        assert_eq!(at(5, 350), work);
+        assert_eq!(at(1900, 700)[2], 1920);
+        // The taskbar is in between.
+        let bar = widen(
+            whole,
+            [60, 0, 1920, 1080],
+            POINT { x: 70, y: 700 },
+            170,
+            there,
+        );
+        assert_eq!(bar[0], 60);
     }
 }

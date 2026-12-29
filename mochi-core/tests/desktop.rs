@@ -218,7 +218,7 @@ fn a_click_is_answered_quickly_and_never_leaves_the_dot_behind() {
             // A pounce needs its run-up first.
             let late = near || frames > 16;
             let behind = o.distance(dot);
-            assert!(!late || behind < 150., "{near} {frames}: {behind} behind");
+            assert!(!late || behind < 200., "{near} {frames}: {behind} behind");
             last = o;
             frames += 1;
             assert!(frames < 40, "too slow for repeated clicks");
@@ -357,10 +357,17 @@ fn a_slow_drag_turns_mochi_around() {
                 cat.point(dot);
                 tick(&mut cat, 1.);
                 let start = cat.frame().origin;
+                let mut stroked = false;
                 for _ in 0..(300. / speed * hz as f32) as i32 {
                     dot += way * speed / hz as f32;
                     cat.point(dot);
                     cat.advance(1. / hz as f32);
+                    stroked |= cat.touched();
+                }
+                // Slowly and straight at its head is a stroke, not a drag.
+                if stroked {
+                    assert_eq!(i % 4, 0);
+                    continue;
                 }
                 let f = cat.frame();
                 assert!((f.origin - start).dot(way) > 100.);

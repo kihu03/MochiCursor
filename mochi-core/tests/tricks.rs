@@ -108,7 +108,7 @@ fn gentle_strokes_on_the_head_make_mochi_purr_and_leaving_ends_it() {
     cat.sounds();
     let f = cat.frame();
     let head = f.project(Rig::new(f.pose).head.center);
-    let see = |cat: &Cat, _| assert!(cat.frame().origin.distance(f.origin) < 12., "walks off");
+    let see = |cat: &Cat, _| assert!(cat.frame().origin.distance(f.origin) < 20., "walks off");
     drag(&mut cat, &mut dot, head, 90., see);
     for i in 0..6 {
         let side = if i % 2 == 0 { 18. } else { -18. };

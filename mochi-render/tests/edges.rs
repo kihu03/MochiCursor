@@ -101,3 +101,53 @@ fn mochi_is_never_cut_off_at_the_edges_of_the_screen() {
         &bad[..bad.len().min(12)]
     );
 }
+
+#[test]
+fn hanging_at_an_edge_keeps_mochi_whole_and_letting_go_does_not_throw_it() {
+    let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
+    let mut bad = Vec::new();
+    for (x, y) in [
+        (900., 1039.),
+        (1919., 1039.),
+        (0., 1039.),
+        (1919., 500.),
+        (0., 500.),
+        (900., 960.),
+        (900., 0.),
+    ] {
+        let mut dot = Vec2::new(900., 500.);
+        let mut cat = Cat::new(dot);
+        cat.layout(48., 14., DESK);
+        cat.hold(true);
+        for _ in 0..70 {
+            cat.advance(1. / 60.);
+        }
+        let from = dot;
+        let mut worst = 0f32;
+        for k in 1..=110 {
+            dot = from.lerp(Vec2::new(x, y), (k as f32 / 45.).min(1.));
+            cat.point(dot);
+            cat.advance(1. / 60.);
+            if k % 5 == 0 {
+                worst = worst.max(cut(&mut gpu, &cat));
+            }
+        }
+        cat.hold(false);
+        let head = |cat: &Cat| {
+            let f = cat.frame();
+            f.project(mochi_core::Rig::new(f.pose).head.center)
+        };
+        let mut last = head(&cat);
+        let mut throw = 0f32;
+        for _ in 0..90 {
+            cat.advance(1. / 60.);
+            throw = throw.max(head(&cat).distance(last));
+            last = head(&cat);
+        }
+        // The paws reach right to the edge there.
+        if worst > 0.09 || throw > 26. {
+            bad.push(format!("{x} {y}: {:.1}% cut, {throw:.0} px", worst * 100.));
+        }
+    }
+    assert!(bad.is_empty(), "{bad:#?}");
+}

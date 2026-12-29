@@ -1,8 +1,8 @@
 #version 450
 layout(std140, set=0, binding=0) uniform Scene {
  mat4 camera;
- mat4 pieces[14];
- vec4 meta[14];
+ mat4 pieces[16];
+ vec4 meta[16];
  vec4 block[10];
  vec4 colors[4];
  vec4 face;

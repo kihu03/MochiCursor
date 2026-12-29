@@ -35,8 +35,14 @@ fn touching(gpu: &mut Renderer, image: &mut [u8], cat: &Cat, dot: Vec2) -> bool 
         outline: false,
         dark: false,
     };
-    // Hearts may float past the dot; only the cat itself counts.
-    let pose = Pose { love: 0., ..f.pose };
+    // Hearts and Zs may float past the dot; only the cat itself counts. Zs
+    // rise from time zero on, so go back some whole breaths before that.
+    let breaths = if f.pose.sleep > 0.8 { 1300. } else { 0. };
+    let pose = Pose {
+        love: 0.,
+        time: f.pose.time - breaths * std::f32::consts::TAU / 2.11,
+        ..f.pose
+    };
     gpu.draw(pose, style, half / f.pixels, 0.86, side as u32, image)
         .unwrap();
     for y in 0..side {
