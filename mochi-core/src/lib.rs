@@ -8,10 +8,13 @@ pub use settings::{Coat, Settings, Size};
 use std::f32::consts::{PI, TAU};
 
 pub const DEFAULT_SCALE: f32 = 48.0;
-/// How far to either side Mochi may stand and still have the dot at its paws.
+/// The outline of Mochi around the middle of its paws, in its own units: half
+/// width, then the height of the middle and how far it goes down and up from
+/// there. The dot always rests on this edge.
 const REACH: f32 = 0.85;
-/// The dot sits this far in front of the middle of the paws.
-const TOE: f32 = 0.2;
+const CHEST: f32 = 0.3;
+const TOE: f32 = 0.5;
+const EARS: f32 = 1.45;
 /// Half width and height Mochi needs on the screen.
 const BODY: Vec2 = Vec2::new(0.9, 1.75);
 /// How quickly the distance to the dot shrinks, per second.
@@ -76,7 +79,7 @@ fn damp(x: f32, goal: f32, k: f32, dt: f32) -> f32 {
 }
 impl Cat {
     pub fn new(point: Vec2) -> Self {
-        let origin = point - Vec2::Y * TOE * DEFAULT_SCALE;
+        let origin = point - Vec2::Y * (TOE - CHEST) * DEFAULT_SCALE;
         Self {
             strike: None,
             frame: Frame {
@@ -112,22 +115,41 @@ impl Cat {
             self.dot = point;
         }
     }
-    /// Where Mochi stands when coming from `from`: paws at the dot, on the side
-    /// it came from. It depends on position only, never on the heading, so
-    /// turning cannot move the goal and make Mochi flip back and forth.
+    /// Where Mochi stands when coming from `from`: the nearest place that puts
+    /// the dot on the edge of its outline. Running up, the dot is above its
+    /// ears; running down, at its paws. It depends on position only, never on
+    /// the heading, so turning cannot move the goal and make Mochi flip back
+    /// and forth.
     fn stand(&self, from: Vec2) -> Vec2 {
+        // A little slack lets the dot wander without dragging Mochi along.
+        const NEAR: f32 = 0.88;
         let px = self.frame.pixels;
         let [left, top, right, bottom] = self.area;
-        let inside = |v: f32, low: f32, high: f32| v.min(high).max(low);
-        let ideal = self.dot.y - TOE * px;
-        let y = inside(ideal, top + BODY.y * px, bottom);
-        // Pushed down by the top edge, Mochi would sit on what is being
-        // clicked, so it steps aside by as much.
-        let aside = (y - ideal).clamp(0., REACH * px);
-        let dx = from.x - self.dot.x;
-        let side = if dx < 0. { -1. } else { 1. };
-        let x = self.dot.x + side * dx.abs().clamp(aside, REACH * px);
-        Vec2::new(inside(x, left + BODY.x * px, right - BODY.x * px), y)
+        let inside_x = |x: f32| x.min(right - BODY.x * px).max(left + BODY.x * px);
+        // Scale the outline to a unit circle; its lower part is flatter.
+        let tall = |y: f32| if y > 0. { EARS } else { TOE };
+        let round = |p: Vec2| {
+            let d = (p - self.dot) / px;
+            let y = d.y - CHEST;
+            Vec2::new(d.x / REACH, y / tall(y))
+        };
+        let u = round(from);
+        let r = u.length();
+        let u = if r < 0.001 {
+            Vec2::new(NEAR, 0.)
+        } else {
+            u * (r.clamp(NEAR, 1.) / r)
+        };
+        let goal = self.dot + Vec2::new(u.x * REACH, u.y * tall(u.y) + CHEST) * px;
+        let mut at = Vec2::new(inside_x(goal.x), goal.y.min(bottom).max(top + BODY.y * px));
+        // Held back by the edge of the screen, step sideways off the dot.
+        let v = round(at);
+        if v.length() < NEAR - 0.001 {
+            let side = if v.x < 0. { -1. } else { 1. };
+            let x = side * (NEAR * NEAR - v.y * v.y).sqrt() * REACH * px;
+            at.x = inside_x(self.dot.x + x);
+        }
+        at
     }
     /// Pin the click for one leap. Subsequent motion only changes where pursuit resumes.
     pub fn click(&mut self, point: Vec2) {

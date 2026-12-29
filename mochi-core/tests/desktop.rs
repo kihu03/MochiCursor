@@ -62,12 +62,46 @@ const DESK: [f32; 4] = [-1920., 0., 1920., 1040.];
 fn gap(cat: &Cat, dot: Vec2) -> Vec2 {
     (cat.frame().origin - dot) / cat.frame().pixels
 }
-fn beside(gap: Vec2) -> bool {
-    gap.x.abs() < 0.9 && (-0.25..=0.).contains(&gap.y)
+/// The dot is at the edge of Mochi's silhouette: close, but not on top of it.
+fn beside(g: Vec2) -> bool {
+    let y = g.y - 0.3;
+    let r = Vec2::new(g.x / 0.85, y / if y > 0. { 1.45 } else { 0.5 }).length();
+    (0.8..1.05).contains(&r)
 }
 
 #[test]
-fn mochi_reaches_a_far_dot_in_a_third_of_a_second_with_its_paws_beside_it() {
+fn the_dot_leads_whichever_way_mochi_runs() {
+    let run = |way: Vec2| {
+        let mut dot = Vec2::new(0., 520.);
+        let mut cat = Cat::new(dot);
+        cat.layout(48., DESK);
+        for _ in 0..30 {
+            dot += way * 12.;
+            cat.point(dot);
+            cat.advance(1. / 60.);
+        }
+        let running = cat.frame().pose.yaw;
+        tick(&mut cat, 1.);
+        (running, gap(&cat, dot))
+    };
+    // Up: Mochi shows its back and the dot is above its head.
+    let (yaw, g) = run(-Vec2::Y);
+    assert!(
+        yaw.cos() < -0.95 && g.y > 1.55 && g.x.abs() < 0.3,
+        "{yaw} {g}"
+    );
+    // Down: it faces the viewer and the dot is at its paws.
+    let (yaw, g) = run(Vec2::Y);
+    assert!(yaw.cos() > 0.95 && (-0.25..0.).contains(&g.y), "{yaw} {g}");
+    // Sideways: the dot is in front of the nose, not behind or underneath.
+    for side in [-1., 1.] {
+        let (yaw, g) = run(Vec2::X * side);
+        assert!(yaw.sin() * side > 0.9 && g.x * side < -0.65, "{yaw} {g}");
+    }
+}
+
+#[test]
+fn mochi_reaches_a_far_dot_in_a_third_of_a_second() {
     for hz in [30, 60, 144] {
         for i in 0..8 {
             let from = Vec2::new(0., 520.);
@@ -78,11 +112,10 @@ fn mochi_reaches_a_far_dot_in_a_third_of_a_second_with_its_paws_beside_it() {
             for _ in 0..hz / 3 {
                 cat.advance(1. / hz as f32);
             }
-            let g = gap(&cat, dot);
-            assert!(
-                g.x.abs() < 1. && (-0.35..0.1).contains(&g.y),
-                "{hz} {i} {g}"
-            );
+            let after = cat.frame().origin;
+            tick(&mut cat, 1.);
+            assert!(after.distance(cat.frame().origin) < 8., "{hz} {i}");
+            assert!(beside(gap(&cat, dot)), "{hz} {i}");
         }
     }
 }
@@ -108,12 +141,12 @@ fn small_moves_within_reach_do_not_drag_mochi_sideways() {
     for dx in [8., -8., 12., 0.] {
         cat.point(Vec2::new(dx, 500.));
         tick(&mut cat, 0.3);
-        assert_eq!(cat.frame().origin.x, x);
+        assert!((cat.frame().origin.x - x).abs() < 6.);
     }
 }
 
 #[test]
-fn mochi_stays_on_the_screen_and_steps_aside_under_the_top_edge() {
+fn mochi_stays_on_the_screen_and_clear_of_a_dot_at_the_edge() {
     for dot in [
         Vec2::new(-1919., 3.),
         Vec2::new(-300., 2.),
@@ -131,9 +164,8 @@ fn mochi_stays_on_the_screen_and_steps_aside_under_the_top_edge() {
             "{dot}"
         );
         assert!(o.y - 1.7 * 48. >= DESK[1] && o.y <= DESK[3], "{dot}");
-        if dot.y < 10. {
-            assert!((o.x - dot.x).abs() > 0.8 * 48., "{dot}");
-        }
+        // Under the top edge the dot is above the ears, not on the face.
+        assert!(dot.y > 10. || o.y - dot.y > 1.6 * 48., "{dot}");
     }
 }
 

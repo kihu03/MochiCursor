@@ -14,13 +14,12 @@ pub fn laser(side: u32) -> Vec<u8> {
         for x in 0..side {
             let center = (side / 2) as f32;
             let r = (x as f32 - center).hypot(y as f32 - center) / scale;
-            let mut a = 0.74 * (-((r - 6.).max(0.) / 5.).powi(2)).exp() * (15. - r).clamp(0., 1.);
+            let mut a = 0.6 * (-((r - 3.5).max(0.) / 3.2).powi(2)).exp() * (15. - r).clamp(0., 1.);
             let mut c = [255. * a, 5. * a, 32. * a];
             for (radius, rgb) in [
-                (7.4, [255., 242., 245.]),
-                (6.4, [84., 0., 15.]),
-                (5.36, [255., 0., 20.]),
-                (2.05, [255., 251., 241.]),
+                (4.3, [120., 0., 16.]),
+                (3.7, [255., 0., 20.]),
+                (1.45, [255., 251., 241.]),
             ] {
                 let k = ((radius - r) * scale + 0.5).clamp(0., 1.);
                 a += k * (1. - a);
