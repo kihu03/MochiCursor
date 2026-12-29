@@ -1,0 +1,12 @@
+[package]
+name = "mochi-render"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+glam.workspace = true
+mochi-core.workspace = true
+wgpu = { version = "31", default-features = false, features = ["std","vulkan","dx12","glsl"] }
+bytemuck = { version = "1", features = ["derive"] }
+pollster = "1"
+png = "0.18"
