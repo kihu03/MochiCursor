@@ -209,29 +209,38 @@ fn a_click_on_a_sleeping_mochi_startles_it_and_moving_wakes_it_with_a_stretch() 
 }
 
 #[test]
-fn the_wheel_rolls_mochi_out_and_back_away_from_the_dot() {
+fn the_wheel_rolls_mochi_on_the_spot_another_way_every_time() {
     for x in [40., 900., 1880.] {
         let mut dot = Vec2::new(900., 500.);
         let mut cat = cat(dot);
         drag(&mut cat, &mut dot, Vec2::new(x, 500.), 1500., |_, _| {});
         tick(&mut cat, 1.);
-        let start = cat.frame().origin;
-        cat.wheel(-5.);
-        cat.advance(DT);
-        assert_eq!(cat.act(), Some(Act::Roll), "{x}");
-        let (mut far, mut spin, mut last) = (0f32, 0f32, start);
-        for _ in 0..80 {
+        let mut ways = Vec::new();
+        for _ in 0..8 {
+            let start = cat.frame();
+            cat.wheel(-5.);
             cat.advance(DT);
-            let o = cat.frame().origin;
-            assert!(o.distance(last) < 30., "{x} jerks");
-            assert!((0. ..=1920.).contains(&o.x));
-            last = o;
-            far = far.max(o.distance(start));
-            spin = spin.max(cat.frame().pose.spin);
+            assert_eq!(cat.act(), Some(Act::Roll), "{x}");
+            let (mut spin, mut last) = (0f32, start.origin);
+            for k in 0..90 {
+                cat.advance(DT);
+                let f = cat.frame();
+                assert!(f.origin.distance(last) < 12., "{x} jerks at {k}");
+                assert!(f.origin.distance(start.origin) < 48., "{x} rolls away");
+                assert!((0. ..=1920.).contains(&f.origin.x));
+                last = f.origin;
+                spin = spin.max(f.pose.spin);
+            }
+            assert!(spin > 12., "{x}: {spin}");
+            let turned = (cat.frame().pose.yaw - start.pose.yaw).sin().abs();
+            assert!(turned < 0.5, "{x} faces another way: {turned}");
+            ways.push((cat.frame().pose.tumble * 10.) as i32);
+            back_to_normal(&mut cat);
+            tick(&mut cat, 3.);
         }
-        assert!(far > 150. && spin > 6., "{x}: {far} {spin}");
-        back_to_normal(&mut cat);
-        assert!(cat.frame().origin.distance(start) < 40.);
+        ways.sort();
+        ways.dedup();
+        assert_eq!(ways.len(), 8, "{x}");
     }
 }
 

@@ -145,3 +145,36 @@ fn a_late_screen_rarely_shows_a_touch() {
     println!("{} of {frames} late frames touch", bad.len());
     assert!(bad.len() * 100 < frames, "{} of {frames}", bad.len());
 }
+
+#[test]
+fn rolling_on_the_spot_stays_clear_of_the_dot() {
+    let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
+    let mut bad = Vec::new();
+    for pixels in [36., 48., 64.] {
+        let side = (2. * SPAN * pixels) as usize;
+        let mut image = vec![0; 4 * side * side];
+        let mut cat = Cat::new(Vec2::new(0., 520.));
+        cat.layout(pixels, 14., DESK);
+        for i in 0..8 {
+            let dot = Vec2::new(0., 520.) + Vec2::from_angle(i as f32 * 0.785) * 300.;
+            cat.point(dot);
+            for _ in 0..300 {
+                cat.advance(1. / 60.);
+            }
+            cat.wheel(-6.);
+            for k in 0..100 {
+                cat.advance(1. / 60.);
+                if touching(&mut gpu, &mut image, &cat, dot) {
+                    bad.push(format!("{pixels} way {i} frame {k}"));
+                }
+            }
+            assert!(cat.frame().pose.tumble >= 0.);
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} frames: {:?}",
+        bad.len(),
+        &bad[..bad.len().min(9)]
+    );
+}

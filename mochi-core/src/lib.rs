@@ -7,8 +7,8 @@ mod sound;
 mod trick;
 use glam::{Mat2, vec3};
 use outline::Outline;
+use rig::{BALL, foot, lead, pulse, rear, smooth, stride};
 pub use rig::{Mark, Part, Rig, Sign};
-use rig::{foot, lead, pulse, rear, smooth, stride};
 pub use settings::{Coat, Settings, Size};
 pub use sound::Sound;
 use std::f32::consts::{PI, TAU};
@@ -84,6 +84,8 @@ pub struct Pose {
     pub hop: f32,
     /// Angles of the tumbling ball, the hanging body and a stagger.
     pub spin: f32,
+    /// Which way the ball tumbles, from straight ahead.
+    pub tumble: f32,
     pub swing: f32,
     pub sway: f32,
     /// Seconds since Mochi started to purr, meow or dance.

@@ -65,6 +65,8 @@ pub struct Mark {
     pub angle: f32,
     pub behind: bool,
 }
+/// Height of the middle of the curled up ball.
+pub(super) const BALL: f32 = 0.7;
 /// Radians per second of a dance; a hop on every half turn.
 const BEAT: f32 = 10.;
 /// Half the length of a step.
@@ -160,7 +162,7 @@ impl Rig {
         )
         .lerp(vec3(0., 0.7, -0.12), curl)
         .lerp(vec3(0., 0.6, -0.2), bow)
-        .lerp(vec3(0., 0.72, -0.1), hang);
+        .lerp(vec3(0., 0.56, -0.1), hang);
         let body_rot = rot(
             -0.056 * side - 0.30 * sl,
             0.133 * leap + 0.125 * gather + 0.24 * land + 0.11 * dip + 0.36 * bow - 1.2 * hang
@@ -173,7 +175,7 @@ impl Rig {
             vec3(
                 0.623 + 0.045 * lo + 0.027 * sl + 0.128 * squash - 0.045 * leap,
                 0.543 + 0.012 * breath - 0.086 * lo - 0.229 * squash + 0.027 * leap,
-                0.715 + 0.034 * lo + 0.066 * leap + 0.07 * bow - 0.05 * curl,
+                0.715 + 0.034 * lo + 0.066 * leap + 0.07 * bow - 0.05 * curl + 0.09 * hang,
             ),
         );
         let hr = 0.5 - 0.5 * (ph * 2. - 0.94).cos();
@@ -187,7 +189,7 @@ impl Rig {
         )
         .lerp(vec3(0., 0.74, 0.3), curl)
         .lerp(vec3(0., 0.66, 0.6), bow)
-        .lerp(vec3(0., 1.16, 0.16), hang);
+        .lerp(vec3(0., 1.2, 0.12), hang);
         let radius = vec3(
             0.724 + 0.043 * squash + 0.009 * lo,
             0.589 - 0.102 * squash - 0.061 * sl + 0.012 * leap,
@@ -212,7 +214,7 @@ impl Rig {
                 + 0.85 * curl
                 - 0.1 * bow
                 - 0.12 * s.mouth
-                + 0.12 * hang,
+                - 0.1 * hang,
             s.tilt - 0.027 * side - 0.03 * s.lean + 0.025 * reach + 0.229 * sl,
         );
         let head = Part::new(h, hm, radius);
@@ -324,14 +326,13 @@ impl Rig {
                 )
                 .lerp(
                     if front {
-                        vec3(k * 0.19, 2.12, 0.24) + pull
+                        vec3(k * 0.24, 0.78, 0.98) + pull
                     } else {
-                        vec3(k * 0.25, 0.02 + 0.06 * (t * 5. + k).sin(), 0.2)
+                        vec3(k * 0.25, -0.2 + 0.06 * (t * 5. + k).sin(), 0.2)
                     },
                     hang,
                 );
             // On the way up or down the paws go around the head.
-            at.x += k * 3. * hang * (1. - hang) * f32::from(front);
             let tapping = if front && k == paw { dab } else { 0. };
             let push = if front { reach.max(tapping) } else { 0. };
             let toe = mix(
@@ -341,7 +342,7 @@ impl Rig {
             );
             let m = rot(
                 k * 0.099 * (1. - push),
-                mix(-0.09 - 0.34 * lift, toe, push) + hang * if front { -1.25 } else { 0.55 },
+                mix(-0.09 - 0.34 * lift, toe, push) + hang * if front { -0.7 } else { 0.55 },
                 -k * push * 0.04,
             );
             Part::new(
@@ -359,7 +360,7 @@ impl Rig {
             let (forearm, i) = if i < 4 { (false, i) } else { (true, i - 4) };
             let k = if i % 2 == 1 { 1. } else { -1. };
             let front = i < 2;
-            let wide = if front { 0.14 * hang } else { 0. };
+            let wide = if front { 0.1 * hang } else { 0. };
             let hip = center
                 + body_rot
                     * vec3(
@@ -368,9 +369,9 @@ impl Rig {
                         if front { 0.54 } else { -0.313 },
                     );
             let at = paws[i].center;
-            // Straight arms are drawn twice in the same place; raised ones bend
-            // outwards, past the cheeks.
-            let elbow = (hip + at) * 0.5 + vec3(k * 0.38, -0.1, -0.1);
+            // Straight arms are drawn twice in the same place. Holding on, they
+            // bend below the cheeks, so they never cross the head.
+            let elbow = vec3(k * 0.57, 0.52, 0.62);
             let (from, to) = match (front, forearm) {
                 (false, _) => (hip, at),
                 (true, false) => (hip, at.lerp(elbow, bend)),
@@ -504,9 +505,12 @@ impl Rig {
         let facing = Mat3::from_rotation_y(-s.yaw) * Vec3::Z;
         let sway = s.sway + 0.17 * s.dance * (s.beat * BEAT).sin();
         let steps = [
-            (Vec3::Y * 0.7, Mat3::from_rotation_x(s.spin)),
+            (
+                Vec3::Y * BALL,
+                Mat3::from_axis_angle(Mat3::from_rotation_y(s.tumble) * Vec3::X, s.spin),
+            ),
             (Vec3::Y * 0.66, Mat3::from_rotation_z(-1.32 * s.flop)),
-            (Vec3::Y * 0.9, Mat3::from_axis_angle(facing, s.swing)),
+            (vec3(0., 0.78, 0.), Mat3::from_axis_angle(facing, s.swing)),
             (Vec3::ZERO, Mat3::from_axis_angle(facing, sway)),
         ];
         for (pivot, m) in steps {

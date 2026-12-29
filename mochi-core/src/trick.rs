@@ -20,11 +20,13 @@ const TWITCH: f32 = 1.2;
 /// Speed at 100% scaling and number of reversals that count as shaking.
 const SHAKE: f32 = 800.;
 const REVERSALS: usize = 5;
-/// The ball rolls out one full turn of this radius, and back again.
-const BALL: f32 = 0.66;
+/// Room the ball needs around its middle, and how many turns it makes.
+const ROUND: f32 = 1.16;
+const TURNS: f32 = 2.;
 const FALL: f32 = 0.35;
-/// Height below the dot that Mochi needs to hang, and to hang at all.
-const ROOM: (f32, f32) = (1.2, 2.6);
+/// Height Mochi needs below and above the dot to hang at all, and to hang fully.
+const BELOW: (f32, f32) = (0.6, 1.35);
+const ABOVE: (f32, f32) = (0.7, 1.35);
 /// Getting up from a dizzy spell takes from here to the end.
 const UP: f32 = 2.05;
 
@@ -45,7 +47,7 @@ impl Act {
         match self {
             Self::Stretch => 1.35,
             Self::Startle => 0.75,
-            Self::Roll => 1.15,
+            Self::Roll => 1.4,
             Self::Dizzy => 2.6,
             Self::Meow => 1.,
             Self::Purr => 1.9,
@@ -60,7 +62,7 @@ impl Act {
     }
     /// Mochi does not follow the dot meanwhile.
     fn stays(self, t: f32) -> bool {
-        matches!(self, Self::Startle | Self::Drop) || self == Self::Dizzy && t < UP
+        self == Self::Startle || self == Self::Dizzy && t < UP
     }
 }
 
@@ -95,9 +97,9 @@ pub(super) struct Tricks {
     tired: f32,
     /// Seconds until the ear may twitch again.
     ear: f32,
-    /// Where a roll started and its direction.
-    start: Vec2,
-    side: f32,
+    /// Where the ball turns, and how many times it has.
+    spot: Vec2,
+    rolls: u32,
     seen: Vec2,
     fall: f32,
     /// How far Mochi still is from hanging right under the dot.
@@ -328,25 +330,32 @@ impl Cat {
             t.woo = (0., 0., 0.);
         }
     }
+    /// Curl up and tumble on the spot, another way every time.
     fn roll(&mut self) {
         let px = self.frame.pixels;
-        let from = self.frame.origin;
-        let length = BALL * TAU * px;
-        let off = (self.dot.x - from.x) / px;
-        // Away from the dot if it is beside Mochi, else the way of the wheel.
-        let mut side = if off.abs() > 0.4 {
-            -off.signum()
-        } else {
-            -self.tricks.wheel.signum()
+        let middle = self.frame.pose.project(Vec3::Y * BALL) * px;
+        let from = self.frame.origin + middle;
+        let [left, top, right, bottom] = self.area;
+        let fit = |p: Vec2| {
+            let round = Vec2::splat(ROUND * px);
+            p.min(Vec2::new(right, bottom) - round)
+                .max(Vec2::new(left, top) + round)
         };
-        let end = from.x + side * length;
-        if end < self.area[0] + px || end > self.area[2] - px {
-            side = -side;
-        }
-        // Without room on that side it has to roll past the dot.
-        self.tricks.touch |= side * off > 0.4;
-        self.tricks.start = from;
-        self.tricks.side = side;
+        // Just clear of the dot, all the way round.
+        let away = from - self.dot;
+        let room = ROUND * px + self.radius;
+        let clear = |way: Vec2| self.dot + way * away.length().max(room);
+        let first = away.normalize_or(-Vec2::Y);
+        let spot = [0., 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI]
+            .map(|turn| clear(Vec2::from_angle(turn).rotate(first)))
+            .into_iter()
+            .find(|&p| fit(p) == p)
+            .unwrap_or(fit(clear(first)));
+        self.tricks.spot = spot - middle;
+        // Eight ways in an order that never looks like a pattern of two.
+        const WAYS: [f32; 8] = [0., 3., 6., 1., 4., 7., 2., 5.];
+        self.frame.pose.tumble = WAYS[self.tricks.rolls as usize % 8] * PI * 0.25;
+        self.tricks.rolls += 1;
         self.tricks.seen = self.dot;
         self.tricks.wheel = 0.;
         self.tricks.tired = Act::Roll.seconds() + RESPITE;
@@ -362,8 +371,9 @@ impl Cat {
     }
     /// 1 with enough height to hang, 0 where Mochi has to stand on the floor.
     fn height(&self) -> f32 {
-        let room = (self.area[3] - self.dot.y) / self.frame.pixels;
-        smooth(ROOM.0, ROOM.1, room)
+        let below = (self.area[3] - self.dot.y) / self.frame.pixels;
+        let above = (self.dot.y - self.area[1]) / self.frame.pixels;
+        smooth(BELOW.0, BELOW.1, below) * smooth(ABOVE.0, ABOVE.1, above)
     }
     /// Play the trick: every pose channel eases in and out by itself.
     pub(super) fn play(&mut self, dt: f32) {
@@ -397,11 +407,11 @@ impl Cat {
         const END: f32 = f32::INFINITY;
         let goals = [
             is(Act::Stretch, 0., 1.05),
-            is(Act::Roll, 0., 1.0).max(tumbling),
+            is(Act::Roll, 0., 1.15).max(tumbling),
             is(Act::Dizzy, 0.5, UP),
             is(Act::Hang, 0., END) * height,
             is(Act::Dance, 0., 1.2),
-            is(Act::Purr, 0., 1.7) + is(Act::Dance, 0., 1.2) + is(Act::Roll, 0., 1.0),
+            is(Act::Purr, 0., 1.7) + is(Act::Dance, 0., 1.2) + is(Act::Roll, 0., 1.15),
             is(Act::Dizzy, 0., 2.3),
             is(Act::Startle, 0., 0.45),
             is(Act::Purr, 0., 1.7) + is(Act::Meow, 0., 0.9),
@@ -443,7 +453,7 @@ impl Cat {
                 let u = (t / 0.15).min(1.);
                 (self.tricks.fall * (1. - u * u), pulse(0.12, 0.2, 0.44, t))
             }
-            Some(Act::Roll) => (0., 0.6 * pulse(0.95, 1.03, 1.15, t)),
+            Some(Act::Roll) => (0., 0.6 * pulse(1.16, 1.25, 1.4, t)),
             _ => (0., 0.),
         };
         (s.hop, s.thud) = (hop, thud);
@@ -457,12 +467,7 @@ impl Cat {
         let hanging = act == Some(Act::Hang);
         let speed = self.tricks.velocity.x / self.frame.pixels;
         let lag = if hanging {
-            // Near the side of the screen the body leans in, to stay on it.
-            let [left, _, right, _] = self.area;
-            let px = self.frame.pixels;
-            let need = |room: f32| (1.35 - room / px).max(0.);
-            let lean = need(self.dot.x - left) - need(right - self.dot.x);
-            ((speed * -0.03).clamp(-0.65, 0.65) + (lean / 1.6).clamp(-1., 1.)).clamp(-0.72, 0.72)
+            (speed * -0.03).clamp(-0.65, 0.65)
         } else {
             0.
         };
@@ -483,30 +488,34 @@ impl Cat {
         };
         let last = self.frame.origin;
         let px = self.frame.pixels;
-        let touch = self.tricks.touch;
         let (yaw, origin) = match act {
             Act::Roll => {
-                let u = ((t - 0.1) / 0.9).clamp(0., 1.);
-                let out = (PI * u).sin().powi(2) * BALL * TAU;
-                let track = self.tricks.start + Vec2::X * self.tricks.side * out * px;
-                let next = self.place(self.around(last, self.place(track, touch), dt), touch);
-                // The dot has gone somewhere else, or it is in the way now.
-                let moved = self.dot.distance(self.tricks.seen) > px;
-                if moved || next.distance(track) > 0.4 * px {
+                // The dot has gone somewhere else, or came too close.
+                let middle = self.frame.pose.project(Vec3::Y * BALL) * px;
+                let near = (self.tricks.spot + middle).distance(self.dot) < 0.9 * px;
+                if near || self.dot.distance(self.tricks.seen) > px {
                     self.tricks.now = None;
                     return false;
                 }
-                self.frame.pose.spin = out / BALL;
-                (self.tricks.side * PI * 0.5, next)
+                self.frame.pose.spin = TURNS * TAU * smooth(0.12, 1.22, t);
+                let next = last + (self.tricks.spot - last) * (1. - (-12. * dt).exp());
+                (self.frame.pose.yaw, next)
             }
             Act::Hang => {
                 self.tricks.slip *= (-20. * dt).exp();
+                // Find the place with the arms at rest, or their reach would
+                // push the body further away every frame.
+                self.frame.pose.grab = Vec2::ZERO;
                 let hold = self.under() + self.tricks.slip;
                 // Too low to hang: stand next to the dot instead.
                 let walk = last + (self.stand(last) - last) * (1. - (-PURSUIT * dt).exp());
                 let next = self.place(walk.lerp(hold, self.height()), true);
-                self.frame.pose.grab = Vec2::ZERO;
-                (0.2 * self.tricks.swinging.signum(), next)
+                // At the side of the screen it turns to hold the dot in front.
+                let [left, _, right, _] = self.area;
+                let need = |room: f32| ((1.1 - room / px) / 0.7).clamp(0., 1.);
+                let side = need(right - self.dot.x) - need(self.dot.x - left);
+                let sway = 0.2 * self.tricks.swinging.signum() * (1. - side.abs());
+                (1.25 * side + sway, next)
             }
             _ => return false,
         };
@@ -526,7 +535,7 @@ impl Cat {
         if act == Act::Hang && s.hang > 0.3 {
             // Whatever keeps the body away, the arms make up for it.
             let miss = (self.under() - origin) / (px * self.frame.pose.hang);
-            self.frame.pose.grab = miss.clamp_length_max(0.45);
+            self.frame.pose.grab = miss.clamp_length_max(0.72);
         }
         self.idle = 0.;
         self.trail = self.frame.origin;
@@ -541,7 +550,7 @@ impl Cat {
     }
     /// The dot is off limits again as soon as Mochi has got out from under it.
     pub(super) fn withdraw(&mut self) {
-        let needed = self.stays() || matches!(self.act(), Some(Act::Hang | Act::Roll));
+        let needed = self.stays() || self.act() == Some(Act::Hang);
         if self.tricks.touch && !needed {
             let origin = self.frame.origin;
             let outline = self.outline(origin);
