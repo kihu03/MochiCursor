@@ -1,7 +1,9 @@
 //! Platform-independent motion and poses for Mochi.
 pub use glam::Vec2;
+mod outline;
 mod rig;
 mod settings;
+use outline::Outline;
 pub use rig::{Part, Rig};
 use rig::{foot, pulse, smooth};
 pub use settings::{Coat, Settings, Size};
@@ -11,14 +13,16 @@ pub const DEFAULT_SCALE: f32 = 48.0;
 /// The outline of Mochi around the middle of its paws, in its own units: half
 /// width, then the height of the middle and how far it goes down and up from
 /// there. The dot always rests on this edge.
-const REACH: f32 = 0.85;
+const REACH: f32 = 1.2;
 const CHEST: f32 = 0.3;
-const TOE: f32 = 0.5;
-const EARS: f32 = 1.45;
+const TOE: f32 = 0.85;
+const EARS: f32 = 1.6;
 /// Half width and height Mochi needs on the screen.
 const BODY: Vec2 = Vec2::new(0.9, 1.75);
 /// How quickly the distance to the dot shrinks, per second.
 const PURSUIT: f32 = 16.;
+/// The screen shows Mochi this much later than the pointer, in seconds.
+const LATENCY: f32 = 0.03;
 /// A pounce plays this much faster than it was drawn, to keep up with clicks.
 const POUNCE: f32 = 1.8;
 
@@ -67,6 +71,10 @@ pub struct Cat {
     dot: Vec2,
     /// Left, top, right and bottom of the usable screen around the dot.
     area: [f32; 4],
+    /// Radius of the drawn dot in display pixels, and where the hand is taking it.
+    radius: f32,
+    lead: Vec2,
+    seen: Vec2,
     idle: f32,
     speed: f32,
     turn: f32,
@@ -92,6 +100,9 @@ impl Cat {
             },
             dot: point,
             area: [f32::MIN, f32::MIN, f32::MAX, f32::MAX],
+            radius: 14.,
+            lead: Vec2::ZERO,
+            seen: point,
             idle: 0.,
             speed: 0.,
             turn: 0.,
@@ -104,16 +115,58 @@ impl Cat {
         }
         f
     }
-    /// Set world-unit size in display pixels and the screen Mochi must stay inside.
-    pub fn layout(&mut self, pixels: f32, area: [f32; 4]) {
+    /// Set world-unit size and dot radius in display pixels, and the screen
+    /// Mochi must stay inside.
+    pub fn layout(&mut self, pixels: f32, radius: f32, area: [f32; 4]) {
         self.frame.pixels = pixels;
+        self.radius = radius;
         self.area = area;
     }
     pub fn point(&mut self, point: Vec2) {
-        if point != self.dot {
-            self.idle = 0.;
-            self.dot = point;
+        if point == self.dot {
+            return;
         }
+        let step = point - self.dot;
+        self.idle = 0.;
+        self.dot = point;
+        // When the hand comes straight at Mochi, it circles around to end up
+        // behind the dot again instead of being pushed along in front of it.
+        let away = self.middle() - point;
+        let reach = away.length();
+        if self.strike.is_none() && reach > 0. && reach < 2.2 * self.frame.pixels {
+            let toward = step.dot(away) / (reach * self.frame.pixels);
+            if toward > 0. {
+                let side = if step.perp_dot(away) < 0. { -1. } else { 1. };
+                let turn = Vec2::from_angle(side * (toward * 1.3).min(0.5));
+                self.frame.origin += turn.rotate(away) - away;
+            }
+        }
+    }
+    fn middle(&self) -> Vec2 {
+        self.frame.project(glam::Vec3::Y * 0.6)
+    }
+    /// Move `origin` just enough that Mochi, in its present pose, covers
+    /// neither the dot nor the short way the hand is about to take it.
+    fn uncover(&self, origin: Vec2) -> Vec2 {
+        let frame = Frame {
+            origin,
+            ..self.frame()
+        };
+        let outline = Outline::new(frame, self.radius);
+        let middle = frame.project(glam::Vec3::Y * 0.6);
+        let mut moved = Vec2::ZERO;
+        for _ in 0..3 {
+            let before = moved;
+            for ahead in [0., 0.5, 1.] {
+                let dot = self.dot + self.lead * ahead;
+                let way = (middle + moved - dot).normalize_or(-Vec2::Y);
+                moved += way * outline.escape(dot - moved, way);
+            }
+            if moved == before {
+                break;
+            }
+        }
+        origin + moved
     }
     /// Where Mochi stands when coming from `from`: the nearest place that puts
     /// the dot on the edge of its outline. Running up, the dot is above its
@@ -186,8 +239,19 @@ impl Cat {
             jump: Some(0.5),
             ..Pose::default()
         };
-        let end = point - hit.project(foot(yaw, true)) * pixels;
         let v = hit.project(glam::Vec3::Z);
+        // The paws come down just short of the dot.
+        let end = point - hit.project(foot(yaw, true)) * pixels;
+        let landed = Outline::new(
+            Frame {
+                origin: end,
+                pixels,
+                pose: hit,
+            },
+            self.radius,
+        );
+        let back = -v.normalize();
+        let end = end + back * landed.escape(point, back);
         let travel = ((end - start).dot(v) / v.length_squared()).clamp(0.17 * pixels, 2.5 * pixels);
         let takeoff = end - v * travel;
         let run = ((delta.length() / pixels - 4.4) / 8.).clamp(0., 0.68);
@@ -256,17 +320,35 @@ impl Cat {
 
     pub fn advance(&mut self, dt: f32) {
         let dt = dt.clamp(0., 0.1);
+        if dt > 0. {
+            let speed = (self.dot - self.seen) / dt;
+            self.lead = (speed * LATENCY).clamp_length_max(1.2 * self.frame.pixels);
+            self.seen = self.dot;
+        }
         self.frame.pose.time = (self.frame.pose.time + dt) % 3600.;
         if self.strike.is_some() {
             self.pounce(dt);
+            self.frame.origin = self.uncover(self.frame.origin);
             return;
         }
-        let target = self.stand(self.frame.origin);
+        // Once settled, only a dot that would be covered moves Mochi, so
+        // breathing and tail wags do not make it creep.
+        let goal = if self.idle > 0.4 {
+            self.frame.origin
+        } else {
+            self.stand(self.frame.origin)
+        };
+        let target = self.uncover(goal);
+        let resting = self.lead == Vec2::ZERO;
         let f = &mut self.frame;
         let v = target - f.origin;
         let distance = v.length();
         let px = f.pixels;
-        self.idle = if distance < 0.5 { self.idle + dt } else { 0. };
+        self.idle = if resting && distance < 0.25 * px {
+            self.idle + dt
+        } else {
+            0.
+        };
         f.pose.loaf = damp(
             f.pose.loaf,
             if self.idle > 2.6 { 1. } else { 0. },
@@ -295,7 +377,12 @@ impl Cat {
             self.turn = 0.;
         }
         let s = &mut f.pose;
-        s.walk = damp(s.walk, (self.speed / (1.24 * px)).min(1.), 13., dt);
+        let pace = if distance < 0.06 * px {
+            0.
+        } else {
+            self.speed / (1.24 * px)
+        };
+        s.walk = damp(s.walk, pace.min(1.), 13., dt);
         s.phase =
             (s.phase + dt * (5.6 + self.speed / px * 3.48).min(27.) * (s.walk * 2.8).min(1.)) % TAU;
         s.lean = damp(s.lean, (self.turn * 0.15).clamp(-1., 1.), 7., dt);
@@ -329,5 +416,6 @@ impl Cat {
         s.ear = 0.39 * pulse(0., 0.086, 0.27, k) - 0.163 * pulse(0.14, 0.28, 0.46, k)
             + 0.129 * pulse(0.32, 0.44, 0.57, k);
         s.blink = pulse(-0.082, 0., 0.123, t % 3.61 - 2.4);
+        self.frame.origin = self.uncover(self.frame.origin);
     }
 }

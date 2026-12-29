@@ -24,6 +24,8 @@ pub struct Command {
 const MIDDLE: f32 = 0.86;
 /// The dot's image is this many pixels wide at 100% scaling.
 const LASER: f32 = 48.;
+/// Radius Mochi stays out of: the dot, its glow and a small gap.
+const DOT: f32 = 14.;
 
 struct Screen {
     work: [f32; 4],
@@ -233,7 +235,7 @@ pub fn run(
             cursor.apply(now.settings.laser.then_some(side))?;
         }
         let pixels = now.settings.size.pixels() * screen.scale;
-        mochi.layout(pixels, screen.work);
+        mochi.layout(pixels, DOT * screen.scale, screen.work);
         if click {
             mochi.click(at);
         } else {

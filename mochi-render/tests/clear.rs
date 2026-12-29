@@ -1,0 +1,126 @@
+use mochi_core::{Cat, Coat, Vec2};
+use mochi_render::{Renderer, SPAN, Style};
+
+const DESK: [f32; 4] = [-1920., 0., 1920., 1040.];
+/// The laser dot and its glow at 100% scaling.
+const DOT: f32 = 11.;
+
+struct Hand {
+    seed: u32,
+    at: Vec2,
+}
+impl Hand {
+    fn random(&mut self) -> f32 {
+        self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        (self.seed >> 8) as f32 / (1u32 << 24) as f32
+    }
+}
+
+/// Opaque cat pixels under the dot, looking only at frames where they are close.
+fn touching(gpu: &mut Renderer, image: &mut [u8], cat: &Cat, dot: Vec2) -> bool {
+    let f = cat.frame();
+    let side = image.len().isqrt() / 2;
+    let half = side as f32 * 0.5;
+    let ground = 0.86 * f.pose.elevation().cos() * f.pixels;
+    let local = dot - f.origin + Vec2::new(half, half + ground);
+    if local.x < -DOT
+        || local.y < -DOT
+        || local.x > side as f32 + DOT
+        || local.y > side as f32 + DOT
+    {
+        return false;
+    }
+    let style = Style {
+        coat: Coat::Ginger,
+        outline: false,
+        dark: false,
+    };
+    gpu.draw(f.pose, style, half / f.pixels, 0.86, side as u32, image)
+        .unwrap();
+    for y in 0..side {
+        for x in 0..side {
+            let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+            // The ground shadow is never this opaque.
+            if p.distance(local) < DOT && image[4 * (y * side + x) + 3] > 190 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Touching frames when the screen shows Mochi `late` frames behind the hand.
+fn play(gpu: &mut Renderer, pixels: f32, seed: u32, late: usize) -> (usize, Vec<String>) {
+    let side = (2. * SPAN * pixels) as usize;
+    let mut image = vec![0; 4 * side * side];
+    let (mut bad, mut frames) = (Vec::new(), 0);
+    let mut hand = Hand {
+        seed,
+        at: Vec2::new(0., 520.),
+    };
+    let mut cat = Cat::new(hand.at);
+    cat.layout(pixels, 14., DESK);
+    for step in 0..64 {
+        // Flicks, slow drags straight at Mochi, corners, clicks and long rests.
+        let from = hand.at;
+        let kind = step % 8;
+        let reach = [500., 120., 60., 260., 30., 1900., 160., 90.][kind];
+        let mut to = from + Vec2::from_angle(hand.random() * 6.283) * reach * hand.random();
+        if matches!(kind, 1 | 3 | 6) {
+            to = from + (cat.frame().origin - Vec2::Y * 30. - from).normalize_or_zero() * reach;
+        }
+        to = to.clamp(Vec2::new(DESK[0], DESK[1]), Vec2::new(DESK[2], DESK[3]));
+        let time = [0.15, 0.5, 0.3, 0.12, 0.2, 0.3, 1.0, 0.4][kind];
+        let moving = (time * 60.) as usize;
+        let rest = if step % 20 == 19 {
+            540
+        } else {
+            12 + (hand.random() * 50.) as usize
+        };
+        let path = |i: usize| {
+            let u = (i as f32 / moving as f32).min(1.);
+            from.lerp(to, u * u * (3. - 2. * u))
+        };
+        for i in 1..=moving + rest {
+            hand.at = path(i);
+            if i == moving + 2 && step % 3 == 0 {
+                cat.click(hand.at);
+            } else {
+                cat.point(hand.at);
+            }
+            cat.advance(1. / 60.);
+            frames += 1;
+            // A resting pose changes slowly, so sample it.
+            let settled = i > moving + 90 && i % 15 != 0;
+            if !settled && touching(gpu, &mut image, &cat, path(i + late)) {
+                let jump = cat.frame().pose.jump.is_some();
+                bad.push(format!("step {step} frame {i}/{moving} jump {jump}"));
+            }
+        }
+    }
+    (frames, bad)
+}
+
+#[test]
+fn the_dot_never_touches_mochi() {
+    let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
+    for (pixels, seed) in [(36., 3), (48., 7), (48., 11), (64., 5)] {
+        let (_, bad) = play(&mut gpu, pixels, seed, 0);
+        assert!(
+            bad.is_empty(),
+            "size {pixels}: {} frames, first {:?}",
+            bad.len(),
+            &bad[..bad.len().min(6)]
+        );
+    }
+}
+
+/// The system draws the dot at once but Mochi a frame later. A sudden dash at
+/// Mochi cannot be foreseen, so this is kept rare rather than impossible.
+#[test]
+fn a_late_screen_rarely_shows_a_touch() {
+    let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
+    let (frames, bad) = play(&mut gpu, 48., 7, 1);
+    println!("{} of {frames} late frames touch", bad.len());
+    assert!(bad.len() * 100 < frames, "{} of {frames}", bad.len());
+}

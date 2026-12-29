@@ -4,7 +4,7 @@ A small 3D cat that lives on your desktop and chases the mouse pointer, which be
 
 ## Use
 
-Run `dist/MochiCursor.exe`. Mochi runs right behind the dot, pounces where you click, and lies down and sleeps when you stop. The overlay never takes clicks or focus.
+Run `dist/MochiCursor.exe`. Mochi runs right behind the dot without ever covering it, pounces at your clicks, and lies down and sleeps when you stop. The overlay never takes clicks or focus.
 
 Right-click the tray icon for coat, size, white outline, laser dot, start with Windows, pause and quit.
 
