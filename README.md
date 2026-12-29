@@ -4,9 +4,16 @@ A small 3D cat that lives on your desktop and chases the mouse pointer, which be
 
 ## Use
 
-Run `dist/MochiCursor.exe`. Mochi runs right behind the dot without ever covering it, pounces at your clicks or taps them with a paw when they are close, and lies down and sleeps when you stop. The overlay never takes clicks or focus.
+Run `dist/MochiCursor.exe`. Mochi runs right behind the dot without ever covering it, pounces at your clicks or taps them with a paw when they are close, and lies down and sleeps when you stop. It also has tricks:
 
-Right-click the tray icon for coat, size, white outline, laser dot, start with Windows, pause and quit.
+- Hold the button or drag: Mochi hangs from the dot. Let go and it drops.
+- Stroke its head slowly, or press the middle button: it purrs.
+- Right-click: it meows. Volume keys: it dances. Wheel: it curls up and rolls.
+- Shake the mouse: it gets dizzy. Click while it sleeps: it jumps up.
+
+The overlay never takes clicks or focus.
+
+Right-click the tray icon for coat, size, white outline, laser dot, sound, start with Windows, pause and quit.
 
 - `Alt+Shift+P`: pause. Hides Mochi and brings back the normal cursor.
 - `Alt+Shift+Q`: quit.
@@ -23,10 +30,10 @@ This only happens if the program is killed. Start it again, or run `MochiCursor.
 
 ## Code
 
-- `mochi-core`: behaviour, rig and settings. No OS or GPU calls.
+- `mochi-core`: behaviour, tricks, rig, sounds and settings. No OS or GPU calls.
 - `mochi-render`: draws a pose into a premultiplied BGRA image.
 - `mochi-app`: the program. Everything Windows-specific is in `src/platform/windows`. Another desktop adds a sibling module with `run` and `restore_cursor`.
 
-Useful switches: `--demo` uses a scripted pointer and leaves the real cursor and settings alone, `--seconds N` quits by itself, and `--render out.png headings|poses|coats|laser|overview` writes a test sheet. `scripts/probe.py` watches a run from outside.
+Useful switches: `--demo` uses a scripted pointer and leaves the real cursor and settings alone, `--seconds N` quits by itself, and `--render out.png headings|poses|tricks|coats|laser|overview` writes a test sheet. `scripts/probe.py` watches a run from outside.
 
 Decisions are in `docs/adr`. The earlier 2D C# version is on branch `main`.

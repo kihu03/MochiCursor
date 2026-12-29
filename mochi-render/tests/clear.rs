@@ -1,4 +1,4 @@
-use mochi_core::{Cat, Coat, Vec2};
+use mochi_core::{Cat, Coat, Pose, Vec2};
 use mochi_render::{Renderer, SPAN, Style};
 
 const DESK: [f32; 4] = [-1920., 0., 1920., 1040.];
@@ -35,7 +35,9 @@ fn touching(gpu: &mut Renderer, image: &mut [u8], cat: &Cat, dot: Vec2) -> bool 
         outline: false,
         dark: false,
     };
-    gpu.draw(f.pose, style, half / f.pixels, 0.86, side as u32, image)
+    // Hearts may float past the dot; only the cat itself counts.
+    let pose = Pose { love: 0., ..f.pose };
+    gpu.draw(pose, style, half / f.pixels, 0.86, side as u32, image)
         .unwrap();
     for y in 0..side {
         for x in 0..side {
@@ -53,7 +55,7 @@ fn touching(gpu: &mut Renderer, image: &mut [u8], cat: &Cat, dot: Vec2) -> bool 
 fn play(gpu: &mut Renderer, pixels: f32, seed: u32, late: usize) -> (usize, Vec<String>) {
     let side = (2. * SPAN * pixels) as usize;
     let mut image = vec![0; 4 * side * side];
-    let (mut bad, mut frames) = (Vec::new(), 0);
+    let (mut bad, mut frames, mut allowed) = (Vec::new(), 0, 0);
     let mut hand = Hand {
         seed,
         at: Vec2::new(0., 520.),
@@ -91,14 +93,17 @@ fn play(gpu: &mut Renderer, pixels: f32, seed: u32, late: usize) -> (usize, Vec<
             }
             cat.advance(1. / 60.);
             frames += 1;
+            allowed += cat.touched() as usize;
             // A resting pose changes slowly, so sample it.
             let settled = i > moving + 90 && i % 15 != 0;
-            if !settled && touching(gpu, &mut image, &cat, path(i + late)) {
+            if !settled && !cat.touched() && touching(gpu, &mut image, &cat, path(i + late)) {
                 let jump = cat.frame().pose.jump.is_some();
                 bad.push(format!("step {step} frame {i}/{moving} jump {jump}"));
             }
         }
     }
+    // Nothing here strokes, holds or shakes Mochi for long.
+    assert!(allowed * 10 < frames, "{allowed} of {frames} may touch");
     (frames, bad)
 }
 

@@ -1,18 +1,17 @@
 //! The frame loop: read the pointer, advance Mochi, draw, present.
 use super::*;
-use mochi_core::{Cat, Vec2};
+use input::Reader;
+use mochi_core::{Cat, Sound, Vec2};
 use mochi_render::{Renderer, SPAN, Style};
 use overlay::Overlay;
+use sound::Speaker;
 use std::{
     sync::mpsc::{Receiver, TryRecvError},
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
     Graphics::{Dwm::DwmFlush, Gdi::*},
-    UI::{
-        Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON},
-        Shell::{QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState},
-    },
+    UI::Shell::{QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState},
 };
 
 #[derive(Clone, Copy)]
@@ -51,66 +50,6 @@ impl Screen {
     }
 }
 
-struct Pointer {
-    script: Option<Vec2>,
-    down: bool,
-}
-impl Pointer {
-    /// Position and whether the primary button went down since the last call.
-    fn read(&mut self, elapsed: f32) -> Option<(POINT, bool)> {
-        if let Some(size) = self.script {
-            // Quick flicks and stops like a real hand, then a long rest.
-            const STOPS: [(f32, f32); 7] = [
-                (0.50, 0.50),
-                (0.72, 0.52),
-                (0.70, 0.25),
-                (0.40, 0.60),
-                (0.43, 0.60),
-                (0.25, 0.30),
-                (0.55, 0.55),
-            ];
-            let t = elapsed % 20.;
-            let i = ((t / 1.2) as usize).min(STOPS.len() - 1);
-            let since = t - i as f32 * 1.2;
-            let u = (since / 0.35).min(1.);
-            let u = u * u * (3. - 2. * u);
-            let (from, to) = (STOPS[i.saturating_sub(1)], STOPS[i]);
-            let x = size.x * (from.0 + (to.0 - from.0) * u);
-            let y = size.y * (from.1 + (to.1 - from.1) * u);
-            // One click on the run for a pounce, the others at rest for a tap.
-            let press = if i == 3 { 0.1 } else { 0.6 };
-            let down = i % 2 == 1 && (press..press + 0.1).contains(&since);
-            let click = down && !self.down;
-            self.down = down;
-            return Some((
-                POINT {
-                    x: x as i32,
-                    y: y as i32,
-                },
-                click,
-            ));
-        }
-        let mut p = POINT::default();
-        unsafe {
-            // Fails while the secure desktop is up; hold still until it is gone.
-            if GetCursorPos(&mut p) == 0 {
-                return None;
-            }
-            let key = if GetSystemMetrics(SM_SWAPBUTTON) != 0 {
-                VK_RBUTTON
-            } else {
-                VK_LBUTTON
-            };
-            let state = GetAsyncKeyState(key as i32);
-            let down = state < 0;
-            // The low bit catches a click shorter than one frame.
-            let click = !self.down && (down || state & 1 != 0);
-            self.down = down;
-            Some((p, click))
-        }
-    }
-}
-
 fn full_screen_game() -> bool {
     let mut state = 0;
     unsafe {
@@ -139,17 +78,9 @@ pub fn run(
         settings,
         paused: false,
     };
-    let mut pointer = Pointer {
-        script: options.demo.then(|| unsafe {
-            Vec2::new(
-                GetSystemMetrics(SM_CXSCREEN) as f32,
-                GetSystemMetrics(SM_CYSCREEN) as f32,
-            )
-        }),
-        down: false,
-    };
-    // Forget clicks made before Mochi arrived.
-    pointer.read(0.);
+    let mut pointer = Reader::new(options.demo);
+    let speaker = Speaker::new();
+    let mut last_meow: Option<Instant> = None;
     let mut overlay = Overlay::new(64)?;
     let mut dot = if options.demo {
         Some(Overlay::new(64)?)
@@ -200,19 +131,21 @@ pub fn run(
             last = Instant::now();
             continue;
         }
-        let Some((p, click)) = pointer.read(elapsed) else {
+        let Some(hand) = pointer.read(elapsed) else {
             pump(100);
             last = Instant::now();
             continue;
         };
+        let p = hand.at;
         let at = Vec2::new(p.x as f32, p.y as f32);
         let mochi = cat.get_or_insert_with(|| Cat::new(at));
         let pose = mochi.frame().pose;
-        let still = p.x == last_point.x && p.y == last_point.y && !click;
-        let rest = if !still || pose.jump.is_some() || pose.walk > 0.01 || pose.loaf < 0.99 {
+        let still = p.x == last_point.x && p.y == last_point.y && !hand.acts();
+        let rest = if !still || mochi.busy() || pose.walk > 0.01 || pose.loaf < 0.99 {
             0
         } else if pose.sleep > 0.995 {
-            100
+            // Enough for breathing and the drifting Zs.
+            66
         } else {
             33
         };
@@ -238,14 +171,21 @@ pub fn run(
         }
         let pixels = now.settings.size.pixels() * screen.scale;
         mochi.layout(pixels, DOT * screen.scale, screen.work);
-        if click {
-            mochi.click(at);
-        } else {
-            mochi.point(at);
-        }
+        hand.touch(mochi);
         let dt = last.elapsed();
         last = Instant::now();
         mochi.advance(dt.as_secs_f32());
+        for sound in mochi.sounds() {
+            // Right clicks are part of work: do not answer every one aloud.
+            let again = last_meow.is_some_and(|t| t.elapsed() < Duration::from_secs(3));
+            if !now.settings.sound || options.demo || sound == Sound::Meow && again {
+                continue;
+            }
+            if sound == Sound::Meow {
+                last_meow = Some(Instant::now());
+            }
+            speaker.play(sound);
+        }
 
         let begin = Instant::now();
         let f = mochi.frame();

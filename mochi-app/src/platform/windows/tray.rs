@@ -8,6 +8,7 @@ pub const MESSAGE: u32 = WM_APP + 3;
 pub const LASER: i32 = 3;
 pub const OUTLINE: i32 = 4;
 pub const START: i32 = 5;
+pub const SOUND: i32 = 6;
 pub const COATS: i32 = 10;
 pub const SIZES: i32 = 20;
 pub const RESTART: u32 = WM_APP + 4;
@@ -30,6 +31,7 @@ pub fn choose(s: &mut Settings, id: i32) {
         LASER => s.laser = !s.laser,
         OUTLINE => s.outline = !s.outline,
         START => s.startup = !s.startup,
+        SOUND => s.sound = !s.sound,
         _ => {
             if let Some(c) = usize::try_from(id - COATS)
                 .ok()
@@ -162,6 +164,7 @@ impl Tray {
         m.sub("Kích thước", sizes)?;
         m.item(OUTLINE, "Viền trắng", s.outline)?;
         m.item(LASER, "Đốm laser", s.laser)?;
+        m.item(SOUND, "Âm thanh", s.sound)?;
         m.item(START, "Khởi động cùng Windows", s.startup)?;
         m.separator()?;
         m.item(QUIT, &format!("Thoát\t{}", self.quit_key), false)?;
@@ -234,6 +237,13 @@ mod tests {
             after(START),
             Settings {
                 startup: true,
+                ..base
+            }
+        );
+        assert_eq!(
+            after(SOUND),
+            Settings {
+                sound: false,
                 ..base
             }
         );

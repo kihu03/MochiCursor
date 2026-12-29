@@ -120,13 +120,13 @@ vec3 features(vec3 c,vec2 uv){
  float open=face.x;
  vec2 e=vec2(uv.x-sg*.449,y+.089);
  vec2 k=vec2(e.x,e.y+.066);
- float shut=stroke(vec2(k.x,k.y-.068*sq(k.x/.162)),vec2(-.162,0.),vec2(.162,0.),.029);
+ float shut=stroke(vec2(k.x,k.y-mix(.068,-.12,mood.x)*(sq(k.x/.162)-.5*mood.x)),vec2(-.162,0.),vec2(.162,0.),.029);
  vec2 lens=vec2(e.x/.197,(e.y+.06*(1.-open))/(.236*max(open,.04)));
  float rad=length(lens);
  vec2 z=lens-face.zw;
  float rim=aa(rad-1.);
  vec3 Iris=mix(iris*.43,iris*1.07,smoothstep(-.08,.89,-z.y));
- float pip=aa(length((z-vec2(0.,.12))/vec2(.763,.754))-1.);
+ float pip=aa(length((z-vec2(0.,.12*(1.-mood.z)))/(vec2(.763,.754)*(1.-.42*mood.z)))-1.);
  vec3 eye=mix(Iris,mix(vec3(.075,.044,.102),vec3(.20,.115,.14),(1.-smoothstep(-.77,.55,z.y))),pip);
  eye=mix(eye,vec3(.122,.064,.103),smoothstep(.78,.99,rad));
  eye+=vec3(.105,.087,.13)*smoothstep(.18,.88,z.y);
@@ -134,13 +134,18 @@ vec3 features(vec3 c,vec2 uv){
  float glint=disc(z-vec2(-.31,.386),vec2(.248,.222));
  glint=max(glint,disc(z-vec2(.298,-.27),vec2(.108,.099)));
  eye=mix(eye,vec3(1.,1.,.99),glint);
+ // Seeing stars: a slowly turning spiral on a pale eye.
+ float turn=fract(rad*1.75-atan(z.y,z.x*sg)/6.2832-mood.w*.16);
+ float coil=smoothstep(.0,.12,turn)*(1.-smoothstep(.40,.52,turn));
+ vec3 dazed=mix(vec3(1.,.97,.93),ink,max(coil,smoothstep(.86,.95,rad)));
+ eye=mix(eye,dazed,mood.y);
  c=mix(c,pencil,shut*(1.-smoothstep(.0,.19,open)));
  c=mix(c,eye,rim*smoothstep(.0,.17,open));
  // Curved split lip with a little tongue when springing.
  vec2 lip=vec2(x,y+.325);
  float mouth=face.y;
  vec2 m=vec2(x,y+.392+.05*mouth);
- float gap=disc(m,vec2(.092,.123*mouth+.001));
+ float gap=disc(m,vec2(.092+.035*mouth,.123*mouth+.001));
  c=mix(c,mix(ink,pink,smoothstep(.0,.04,-m.y)),gap*smoothstep(.06,.26,mouth));
  float line=aa(abs(length(lip-vec2(.074,.0))-.074)-.017)*(1.-smoothstep(-.008,.014,lip.y));
  line=max(line,stroke(lip,vec2(0.,.037),vec2(0.,-.012),.014));

@@ -1,8 +1,10 @@
 //! Windows layer. The UI thread owns the tray, hotkeys and broadcasts; the
 //! stage thread owns the overlay, GPU and cursor, so an open menu never freezes Mochi.
 mod cursor;
+mod input;
 mod overlay;
 mod settings;
+mod sound;
 mod stage;
 mod tray;
 
@@ -100,6 +102,8 @@ impl Drop for Window {
 unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     unsafe {
         match msg {
+            // Falls through: the default procedure frees the raw input.
+            WM_INPUT => input::raw(l),
             WM_NCHITTEST => return HTTRANSPARENT as LRESULT,
             WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
             WM_ENDSESSION if w != 0 => cursor::restore_if_active(),
@@ -180,6 +184,10 @@ fn desktop(options: Options) -> Result<()> {
         settings::load()
     };
     let owner = Window::new(WS_EX_TOOLWINDOW)?;
+    if !options.demo {
+        // Without it Mochi just never rolls.
+        let _ = input::watch_wheel(owner.0);
+    }
     let mut renderer = mochi_render::Renderer::new()?;
     let tray = tray::Tray::new(owner.0, &mut renderer)?;
     let (send, receive) = mpsc::channel();

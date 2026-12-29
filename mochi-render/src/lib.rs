@@ -47,9 +47,12 @@ struct Scene {
     params: [f32; 4],
     ground: [[f32; 4]; 10],
     shadow_color: [f32; 4],
+    mood: [f32; 4],
+    marks: [[f32; 4]; 12],
+    looks: [[f32; 4]; 12],
 }
 impl Scene {
-    fn new(mesh: &mut Mesh, pose: Pose, style: Style, span: f32, cy: f32) -> Self {
+    fn new(mesh: &mut Mesh, pose: Pose, style: Style, span: f32, cy: f32, side: u32) -> Self {
         let r = Rig::new(pose);
         let tail = mesh.update_tail(&r);
         let mut s = Scene::zeroed();
@@ -62,6 +65,13 @@ impl Scene {
         ];
         s.colors = COLORS[style.coat as usize].map(color);
         s.face = r.face.into();
+        s.mood = r.mood.into();
+        let middle = pose.project(Vec3::Y * cy);
+        for (i, m) in pose.marks().take(s.marks.len()).enumerate() {
+            let at = m.at - middle;
+            s.marks[i] = [at.x, -at.y, m.size, side as f32 * 0.5];
+            s.looks[i] = [m.sign as u8 as f32, m.alpha, m.angle, f32::from(m.behind)];
+        }
         s.shadow_color = if style.dark {
             [0.046, 0.022, 0.085, 0.]
         } else {
@@ -89,7 +99,8 @@ impl Scene {
                 v.x + 0.014,
                 v.y - 0.006,
                 radius * radius,
-                strength * if style.dark { 1.46 } else { 1. },
+                // Nothing touches the floor while Mochi hangs from the dot.
+                strength * (1. - 0.9 * pose.hang) * if style.dark { 1.46 } else { 1. },
             ];
         };
         let fade = |y: f32, a: f32, b: f32| {
@@ -356,7 +367,7 @@ impl Renderer {
             self.targets = Some(self.resize(side));
         }
         let target = self.targets.as_ref().unwrap();
-        let scene = Scene::new(&mut self.mesh, pose, style, span, cy);
+        let scene = Scene::new(&mut self.mesh, pose, style, span, cy, side);
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&scene));
         self.queue.write_buffer(

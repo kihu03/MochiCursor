@@ -3,12 +3,17 @@ pub use glam::{Vec2, Vec3};
 mod outline;
 mod rig;
 mod settings;
+mod sound;
+mod trick;
 use glam::{Mat2, vec3};
 use outline::Outline;
-pub use rig::{Part, Rig};
+pub use rig::{Mark, Part, Rig, Sign};
 use rig::{foot, lead, pulse, smooth};
 pub use settings::{Coat, Settings, Size};
+pub use sound::Sound;
 use std::f32::consts::{PI, TAU};
+pub use trick::Act;
+use trick::Tricks;
 
 pub const DEFAULT_SCALE: f32 = 48.0;
 /// The outline of Mochi around the middle of its paws, in its own units: half
@@ -54,6 +59,27 @@ pub struct Pose {
     pub pitch: f32,
     pub look: f32,
     pub gaze: f32,
+    /// How far each trick has taken over, from 0 to 1.
+    pub stretch: f32,
+    pub curl: f32,
+    pub flop: f32,
+    pub hang: f32,
+    pub dance: f32,
+    pub happy: f32,
+    pub swirl: f32,
+    pub puff: f32,
+    pub love: f32,
+    pub thud: f32,
+    /// Mouth opening: about 1 for a meow, more for a yawn.
+    pub mouth: f32,
+    /// Height above the floor, in Mochi's units.
+    pub hop: f32,
+    /// Angles of the tumbling ball, the hanging body and a stagger.
+    pub spin: f32,
+    pub swing: f32,
+    pub sway: f32,
+    /// Seconds since Mochi started to purr, meow or dance.
+    pub beat: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -93,6 +119,7 @@ pub struct Cat {
     idle: f32,
     speed: f32,
     turn: f32,
+    tricks: Tricks,
 }
 fn wrap(angle: f32) -> f32 {
     angle.sin().atan2(angle.cos())
@@ -123,6 +150,7 @@ impl Cat {
             idle: 0.,
             speed: 0.,
             turn: 0.,
+            tricks: Tricks::default(),
         }
     }
     pub fn frame(&self) -> Frame {
@@ -144,8 +172,16 @@ impl Cat {
             return;
         }
         let step = point - self.dot;
-        self.idle = 0.;
         self.dot = point;
+        if self.welcome(step) {
+            // Being stroked: stay, lie down if it likes, but do not fall asleep.
+            self.idle = self.idle.min(5.);
+            return;
+        }
+        self.idle = 0.;
+        if self.tricks.touch || !self.free() {
+            return;
+        }
         // When the hand comes straight at Mochi, it circles around to end up
         // behind the dot again instead of being pushed along in front of it.
         let away = self.middle() - point;
@@ -188,14 +224,18 @@ impl Cat {
         moved
     }
     /// The nearest place to `origin` where the present pose is completely on
-    /// the screen and off the dot. The dot wins if there is no such place.
-    fn place(&self, origin: Vec2) -> Vec2 {
+    /// the screen and off the dot, unless they may `touch`. The dot wins if
+    /// there is no such place.
+    fn place(&self, origin: Vec2, touch: bool) -> Vec2 {
         let outline = self.outline(origin);
         let [left, top, right, bottom] = self.area;
         let fit = |moved: Vec2| {
             (moved.min(Vec2::new(right, bottom) - outline.high))
                 .max(Vec2::new(left, top) - outline.low)
         };
+        if touch {
+            return origin + fit(Vec2::ZERO);
+        }
         let straight = self.clear(&outline, origin, fit(Vec2::ZERO), None);
         let held = fit(straight);
         if held == straight {
@@ -211,6 +251,9 @@ impl Cat {
     }
     /// Go from `last` to `next`, but around the dot rather than through it.
     fn around(&self, last: Vec2, next: Vec2, dt: f32) -> Vec2 {
+        if self.tricks.touch {
+            return next;
+        }
         let center = self.dot - (self.middle() - self.frame.origin);
         let (a, b) = (last - center, next - center);
         let turn = a.perp_dot(b).atan2(a.dot(b));
@@ -258,9 +301,21 @@ impl Cat {
     }
     /// Pin the click for one leap. Subsequent motion only changes where pursuit resumes.
     pub fn click(&mut self, point: Vec2) {
+        let asleep = self.frame.pose.sleep > 0.5;
         self.point(point);
-        if self.strike.is_some() {
+        if self.strike.is_some() || !self.free() {
             return;
+        }
+        if asleep {
+            self.start(Act::Startle);
+            return;
+        }
+        if self.tricks.petting {
+            self.start(Act::Purr);
+            return;
+        }
+        if self.act() != Some(Act::Meow) {
+            self.tricks.now = None;
         }
         if self.frame.pose.tap.is_some() {
             self.again = true;
@@ -358,6 +413,17 @@ impl Cat {
             dt,
         );
         s.phase = (s.phase + dt * s.walk * 20.) % TAU;
+        s.blink = 0.;
+        let done = j >= 0.94;
+        self.relax(dt);
+        if done {
+            self.strike = None;
+            self.frame.pose.jump = None;
+        }
+    }
+    /// Let go of everything that belongs to resting and looking around.
+    fn relax(&mut self, dt: f32) {
+        let s = &mut self.frame.pose;
         for ch in [
             &mut s.sleep,
             &mut s.loaf,
@@ -370,13 +436,8 @@ impl Cat {
         ] {
             *ch *= (-22. * dt).exp();
         }
-        s.blink = 0.;
         self.turn = 0.;
         self.speed = 0.;
-        if j >= 0.94 {
-            self.strike = None;
-            s.jump = None;
-        }
     }
 
     /// Which way to face to tap the dot, and where to put the paw for it.
@@ -414,17 +475,26 @@ impl Cat {
 
     pub fn advance(&mut self, dt: f32) {
         let dt = dt.clamp(0., 0.1);
+        let step = self.dot - self.seen;
         if dt > 0. {
             let speed = (self.dot - self.seen) / dt;
             self.lead = (speed * LATENCY).clamp_length_max(1.2 * self.frame.pixels);
             self.seen = self.dot;
         }
         self.frame.pose.time = (self.frame.pose.time + dt) % 3600.;
+        self.sense(dt, step);
+        self.play(dt);
+        if self.carry(dt) {
+            return;
+        }
+        self.frame.pose.spin = 0.;
+        let touch = self.tricks.touch;
         if self.strike.is_some() {
             let last = self.frame.origin;
             self.pounce(dt);
-            let next = self.around(last, self.place(self.frame.origin), dt);
-            self.frame.origin = self.place(next);
+            let next = self.around(last, self.place(self.frame.origin, touch), dt);
+            self.frame.origin = self.place(next, touch);
+            self.withdraw();
             self.trail = self.frame.origin;
             return;
         }
@@ -439,12 +509,19 @@ impl Cat {
         });
         // Once settled, only a dot that would be covered moves Mochi, so
         // breathing and tail wags do not make it creep.
-        let goal = if self.idle > 0.4 {
+        let stays = self.stays();
+        let goal = if self.idle > 0.4 || stays {
             self.frame.origin
         } else {
             self.stand(self.frame.origin)
         };
-        let target = self.place(goal);
+        let target = self.place(goal, touch && stays);
+        if self.act() == Some(Act::Stretch) {
+            // Too far to reach from here: no time for a stretch.
+            if target.distance(self.frame.origin) > NEAR_BY * self.frame.pixels {
+                self.tricks.now = None;
+            }
+        }
         let last = self.frame.origin;
         // Slow drags never get far ahead of Mochi, so the way it has really
         // gone counts as well as the way it still has to go.
@@ -466,6 +543,12 @@ impl Cat {
         } else {
             0.
         };
+        // These are done standing up.
+        if stays && !self.tricks.petting
+            || matches!(self.tricks.now, Some((Act::Stretch | Act::Dance, _)))
+        {
+            self.idle = self.idle.min(0.5);
+        }
         f.pose.loaf = damp(
             f.pose.loaf,
             if self.idle > 2.6 { 1. } else { 0. },
@@ -557,6 +640,7 @@ impl Cat {
             + 0.129 * pulse(0.32, 0.44, 0.57, k);
         s.blink = pulse(-0.082, 0., 0.123, t % 3.61 - 2.4);
         let next = self.around(last, self.frame.origin, dt);
-        self.frame.origin = self.place(next);
+        self.frame.origin = self.place(next, touch);
+        self.withdraw();
     }
 }

@@ -269,6 +269,7 @@ fn settings_round_trip_and_reject_incomplete_or_damaged_data() {
         outline: true,
         laser: false,
         startup: true,
+        sound: false,
     };
     assert_eq!(Settings::decode(Some(&s.encode())), s);
     for broken in [

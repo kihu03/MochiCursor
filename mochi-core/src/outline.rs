@@ -39,7 +39,7 @@ impl Outline {
             add(
                 ear.center + ear.axes * vec3(-0.02, 0.1, -0.02),
                 ear.axes * shape,
-                1.,
+                1.1,
             );
         }
         for part in rig.paws.iter().chain(&rig.legs) {

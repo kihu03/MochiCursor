@@ -83,6 +83,27 @@ fn cell(which: &str, i: usize) -> (Pose, Coat, f32, f32, bool) {
                 }
             }
         }
+        "tricks" => {
+            p = Pose::default();
+            (span, cy) = (1.93, 0.86);
+            p.time = 0.9;
+            p.beat = 1.1;
+            p.yaw = -0.4;
+            match i {
+                0 => (p.yaw, p.stretch, p.mouth) = (0.9, 1., 1.6),
+                1 => (p.hop, p.puff, p.mouth) = (0.6, 1., 0.5),
+                2 => (p.yaw, p.curl, p.happy) = (1.57, 1., 1.),
+                3 => (p.yaw, p.curl, p.happy, p.spin) = (1.57, 1., 1., 2.),
+                4 => (p.swirl, p.sway) = (0.8, 0.14),
+                5 => (p.flop, p.swirl, p.mouth) = (1., 1., 0.35),
+                6 => (p.mouth, p.love) = (0.9, 1.),
+                7 => (p.happy, p.love, p.loaf) = (1., 1., 1.),
+                8 => (p.happy, p.dance) = (1., 1.),
+                9 => (p.yaw, p.hang) = (0.25, 1.),
+                10 => (p.yaw, p.hang, p.swing) = (-0.25, 1., 0.5),
+                _ => (p.loaf, p.sleep, p.time) = (1., 1., 4.),
+            }
+        }
         "coats" => {
             dark = i >= 5;
             p.yaw = if dark { 1.12 } else { -0.48 };
@@ -142,10 +163,11 @@ pub fn render_sheet(path: &Path, which: &str) -> Result<()> {
     let (side, cols, rows): (usize, usize, usize) = match which {
         "headings" => (429, 4, 2),
         "poses" => (440, 4, 2),
+        "tricks" => (400, 4, 3),
         "coats" => (383, 5, 2),
         "laser" => (150, 4, 2),
         "overview" => (390, 2, 1),
-        _ => return Err("expected headings, poses, coats, laser or overview".into()),
+        _ => return Err("expected headings, poses, tricks, coats, laser or overview".into()),
     };
     let dot = which == "laser";
     let mut renderer = if dot { None } else { Some(Renderer::new()?) };

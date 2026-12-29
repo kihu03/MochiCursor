@@ -42,6 +42,64 @@ fn no_pose_reaches_the_edge_of_the_overlay() {
             let jump = Some(k as f32 * 0.05);
             poses.push(("jump", Pose { jump, ..base }));
         }
+        for k in 0..12 {
+            let a = k as f32 * std::f32::consts::FRAC_PI_6;
+            let b = Pose {
+                time: a,
+                beat: 1. + a,
+                ..base
+            };
+            let swing = 0.75 * a.sin();
+            for (name, pose) in [
+                (
+                    "roll",
+                    Pose {
+                        curl: 1.,
+                        spin: a,
+                        ..b
+                    },
+                ),
+                (
+                    "hang",
+                    Pose {
+                        hang: 1.,
+                        swing,
+                        ..b
+                    },
+                ),
+                (
+                    "flop",
+                    Pose {
+                        flop: 1.,
+                        swirl: 1.,
+                        ..b
+                    },
+                ),
+                ("dance", Pose { dance: 1., ..b }),
+                ("purr", Pose { love: 1., ..b }),
+                (
+                    "startle",
+                    Pose {
+                        hop: 0.75,
+                        puff: 1.,
+                        ..b
+                    },
+                ),
+                (
+                    "stretch",
+                    Pose {
+                        stretch: 1.,
+                        mouth: 1.6,
+                        ..b
+                    },
+                ),
+            ] {
+                // Mochi has turned to the viewer before it hangs at full length.
+                if name != "hang" || yaw.cos() > 0. {
+                    poses.push((name, pose));
+                }
+            }
+        }
         for (name, pose) in poses {
             let style = Style {
                 coat: Coat::Ginger,

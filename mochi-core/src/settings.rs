@@ -42,6 +42,7 @@ pub struct Settings {
     pub outline: bool,
     pub laser: bool,
     pub startup: bool,
+    pub sound: bool,
 }
 impl Default for Settings {
     fn default() -> Self {
@@ -51,6 +52,7 @@ impl Default for Settings {
             outline: false,
             laser: true,
             startup: false,
+            sound: true,
         }
     }
 }
