@@ -35,6 +35,7 @@ impl Size {
     }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Settings {
     pub coat: Coat,
     pub size: Size,

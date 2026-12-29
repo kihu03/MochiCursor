@@ -1,0 +1,66 @@
+use mochi_core::{Coat, Pose};
+use mochi_render::{Renderer, SPAN, Style};
+
+/// The overlay is exactly this square, so any ink on its border is a cut-off cat.
+#[test]
+fn no_pose_reaches_the_edge_of_the_overlay() {
+    let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
+    let side = 200usize;
+    let mut image = vec![0; 4 * side * side];
+    let mut cut = Vec::new();
+    for i in 0..16 {
+        let yaw = i as f32 * std::f32::consts::FRAC_PI_8 - std::f32::consts::PI;
+        let base = Pose {
+            yaw,
+            time: 1.7,
+            ..Pose::default()
+        };
+        let mut poses = vec![
+            ("stand", base),
+            ("loaf", Pose { loaf: 1., ..base }),
+            (
+                "sleep",
+                Pose {
+                    loaf: 1.,
+                    sleep: 1.,
+                    ..base
+                },
+            ),
+        ];
+        for k in 0..4 {
+            let phase = k as f32 * 1.57;
+            poses.push((
+                "walk",
+                Pose {
+                    walk: 1.,
+                    phase,
+                    ..base
+                },
+            ));
+        }
+        for k in 0..19 {
+            let jump = Some(k as f32 * 0.05);
+            poses.push(("jump", Pose { jump, ..base }));
+        }
+        for (name, pose) in poses {
+            let style = Style {
+                coat: Coat::Ginger,
+                outline: true,
+                dark: false,
+            };
+            gpu.draw(pose, style, SPAN, 0.86, side as u32, &mut image)
+                .unwrap();
+            let alpha = |x: usize, y: usize| image[4 * (y * side + x) + 3];
+            let edge = (0..side)
+                .flat_map(|k| [(k, 0), (k, side - 1), (0, k), (side - 1, k)])
+                .map(|(x, y)| alpha(x, y))
+                .max()
+                .unwrap();
+            assert!(alpha(side / 2, side / 2) > 200, "{name} is missing");
+            if edge > 10 {
+                cut.push((name, i, pose.jump, edge));
+            }
+        }
+    }
+    assert!(cut.is_empty(), "{cut:?}");
+}
