@@ -1,0 +1,103 @@
+use mochi_core::{Cat, Coat, Vec2};
+use mochi_render::{Renderer, SPAN, Style};
+
+const DESK: [f32; 4] = [0., 0., 1920., 1040.];
+
+/// Share of Mochi's opaque pixels that lie outside the usable screen.
+fn cut(gpu: &mut Renderer, cat: &Cat) -> f32 {
+    let f = cat.frame();
+    let side = (2. * SPAN * f.pixels) as usize;
+    let mut image = vec![0; 4 * side * side];
+    let half = side as f32 * 0.5;
+    let style = Style {
+        coat: Coat::Ginger,
+        outline: false,
+        dark: false,
+    };
+    gpu.draw(
+        f.pose,
+        style,
+        half / f.pixels,
+        0.86,
+        side as u32,
+        &mut image,
+    )
+    .unwrap();
+    let ground = 0.86 * f.pose.elevation().cos() * f.pixels;
+    let corner = f.origin - Vec2::new(half, half + ground);
+    let (mut all, mut out) = (0, 0);
+    for y in 0..side {
+        for x in 0..side {
+            if image[4 * (y * side + x) + 3] > 190 {
+                let p = corner + Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
+                all += 1;
+                out += (p.x < DESK[0] || p.y < DESK[1] || p.x > DESK[2] || p.y > DESK[3]) as i32;
+            }
+        }
+    }
+    out as f32 / all as f32
+}
+
+#[test]
+fn mochi_is_never_cut_off_at_the_edges_of_the_screen() {
+    let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
+    let mut bad = Vec::new();
+    for px in [36., 48., 64.] {
+        for (x, y) in [
+            (0., 0.),
+            (1919., 0.),
+            (0., 1039.),
+            (1919., 1039.),
+            (960., 0.),
+            (960., 1039.),
+            (0., 520.),
+            (1919., 520.),
+        ] {
+            for run in [false, true] {
+                let (from, to) = (Vec2::new(960., 520.), Vec2::new(x, y));
+                let mut cat = Cat::new(from);
+                cat.layout(px, 14., DESK);
+                for i in 1..=45 {
+                    let u = i as f32 / 45.;
+                    cat.point(from.lerp(to, u * u * (3. - 2. * u)));
+                    cat.advance(1. / 60.);
+                    if run && i == 38 {
+                        cat.click(to);
+                    }
+                }
+                let mut check = |cat: &Cat, when: String| {
+                    let part = cut(&mut gpu, cat);
+                    if part > 0.005 {
+                        bad.push(format!("{px} {to} run {run} {when}: {:.1}%", part * 100.));
+                    }
+                };
+                for k in 0..90 {
+                    cat.point(to);
+                    cat.advance(1. / 60.);
+                    if k % 5 == 0 {
+                        check(&cat, format!("arriving {k}"));
+                    }
+                }
+                cat.click(to);
+                for k in 0..50 {
+                    cat.advance(1. / 60.);
+                    if k % 3 == 0 {
+                        check(&cat, format!("clicked {k}"));
+                    }
+                }
+                for k in 0..10 {
+                    for _ in 0..60 {
+                        cat.advance(1. / 60.);
+                    }
+                    check(&cat, format!("resting {k}"));
+                }
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} cut frames: {:#?}",
+        bad.len(),
+        &bad[..bad.len().min(12)]
+    );
+}

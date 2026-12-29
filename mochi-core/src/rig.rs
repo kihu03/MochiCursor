@@ -47,7 +47,7 @@ pub struct Rig {
 fn rear(yaw: f32) -> f32 {
     smooth(0.4, 0.997, -yaw.cos())
 }
-fn lead(yaw: f32) -> f32 {
+pub(super) fn lead(yaw: f32) -> f32 {
     if yaw.sin() < 0. { 1. } else { -1. }
 }
 pub(super) fn foot(yaw: f32, first: bool) -> Vec3 {
@@ -63,11 +63,24 @@ pub(super) fn foot(yaw: f32, first: bool) -> Vec3 {
     )
 }
 impl Pose {
+    /// How far a tap has lowered the shoulder, put out the paw and lifted it.
+    fn dab(self) -> (f32, f32, f32) {
+        let t = self.tap.unwrap_or(-1.);
+        let still = 1. - self.walk;
+        (
+            still * smooth(0., 0.11, t) * (1. - smooth(0.36, 0.5, t)),
+            still * smooth(0.03, 0.14, t) * (1. - smooth(0.34, 0.47, t)),
+            // Two quick pats: the first from higher up.
+            pulse(0.02, 0.1, 0.175, t) + 0.62 * pulse(0.19, 0.25, 0.315, t),
+        )
+    }
     pub fn elevation(self) -> f32 {
         let j = self.jump.unwrap_or(-1.);
         0.315
             + self.sleep * 0.11
-            + 0.892 * rear(self.yaw) * smooth(0., 0.324, j) * (1. - smooth(0.60, 0.912, j))
+            + 0.892
+                * rear(self.yaw)
+                * (smooth(0., 0.324, j) * (1. - smooth(0.60, 0.912, j))).max(self.dab().0)
     }
     pub fn view(self) -> Mat3 {
         Mat3::from_rotation_x(self.elevation()) * Mat3::from_rotation_y(self.yaw)
@@ -98,6 +111,7 @@ impl Rig {
         let focus = smooth(0., 0.146, j) * (1. - smooth(0.69, 0.92, j));
         let land = pulse(0.443, 0.562, 0.737, j);
         let rebound = pulse(0.568, 0.759, 0.94, j);
+        let (dip, dab, lift_paw) = s.dab();
         let breath = (t * (2.66 - 0.55 * sl)).sin() * (1. - w);
         let up = 0.5 - 0.5 * (ph * 2. - 0.55).cos();
         let squash = gather * 0.245 + land * 0.248 - rebound * 0.058 + (0.5 - up) * 0.068 * w;
@@ -107,13 +121,13 @@ impl Rig {
         let root = -0.078 * gather + 0.081 * reach + 0.067 * land;
         let center = vec3(
             0.023 * side + 0.258 * sl,
-            0.543 + bounce - 0.084 * lo - 0.22 * squash,
+            0.543 + bounce - 0.084 * lo - 0.22 * squash - 0.045 * dip,
             -0.161 + root + 0.002 * sl,
         );
         let body_rot = rot(
             -0.056 * side - 0.30 * sl,
-            0.133 * leap + 0.125 * gather + 0.24 * land,
-            0.045 * side - s.lean * 0.06,
+            0.133 * leap + 0.125 * gather + 0.24 * land + 0.11 * dip,
+            0.045 * side - s.lean * 0.06 - 0.07 * lead(s.yaw) * dip,
         );
         let body = Part::new(
             center,
@@ -129,7 +143,8 @@ impl Rig {
             0.027 * side - 0.288 * sl,
             0.854 + 0.016 * breath + 0.063 * hr * w - 0.102 * lo - 0.128 * sl - 0.633 * squash
                 + 0.373 * leap
-                - 0.063 * land,
+                - 0.063 * land
+                - 0.1 * dip,
             0.431 + 0.059 * lo + 0.028 * sl + 0.095 * reach + 0.021 * land + root,
         );
         let radius = vec3(
@@ -150,7 +165,8 @@ impl Rig {
             ha,
             -0.22 + s.pitch * (1. - focus) + 0.022 * weight + 0.282 * focus + 0.121 * reach
                 - 0.069 * land
-                + 0.084 * sl,
+                + 0.084 * sl
+                + 0.1 * dip,
             s.tilt - 0.027 * side - 0.03 * s.lean + 0.025 * reach + 0.229 * sl,
         );
         let head = Part::new(h, hm, radius);
@@ -203,12 +219,25 @@ impl Rig {
                     0.133 + (1. - down) * (if first { 0.368 - 0.05 } else { 0.368 + 0.05 }) * leap;
                 at = at.lerp(landing, reach);
                 at.y += 0.087 * pulse(0.613, 0.731, 0.844, j) + 0.077 * leap * (1. - reach);
+                if first {
+                    at = at.lerp(s.aim, dab);
+                    // A low dot is patted from above; a high one is poked at,
+                    // so the paw never swings through it.
+                    let high = smooth(0.2, 0.42, s.aim.y).max(rear(yaw));
+                    at.y += mix(0.36, 0.05, high) * lift_paw * dab;
+                    at.z += mix(0.1, -0.36, high) * lift_paw * dab;
+                }
             } else {
                 at.z -= 0.359 * leap;
                 at.y += 0.306 * leap
             }
-            let push = if front { reach } else { 0. };
-            let toe = 0.056 + 0.574 * (1. - smooth(0.364, 0.492, j));
+            let tapping = if front && k == lead(yaw) { dab } else { 0. };
+            let push = if front { reach.max(tapping) } else { 0. };
+            let toe = mix(
+                0.056 + 0.574 * (1. - smooth(0.364, 0.492, j)),
+                0.1 - 0.45 * lift_paw,
+                tapping,
+            );
             let m = rot(
                 k * 0.099 * (1. - push),
                 mix(-0.09 - 0.34 * lift, toe, push),
@@ -299,7 +328,7 @@ impl Rig {
         let knots = std::array::from_fn(|i| standing[i].lerp(loaf[i], lo).lerp(sleep[i], sl));
         let face = vec4(
             (1. - s.blink) * (1. - smooth(0.09, 0.78, sl)) * (1. - 0.26 * gather - 0.41 * land),
-            0.28 * reach * (1. - land),
+            0.28 * reach * (1. - land) + 0.12 * dab,
             s.look * (1. - focus),
             mix(s.gaze, -0.21, focus),
         );

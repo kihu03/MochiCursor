@@ -186,28 +186,78 @@ fn a_monitor_jump_settles_beside_the_dot_at_the_new_scale() {
 
 #[test]
 fn a_click_is_answered_quickly_and_never_leaves_the_dot_behind() {
-    let mut dot = Vec2::new(200., 500.);
-    let mut cat = Cat::new(dot);
-    cat.layout(48., 14., DESK);
-    tick(&mut cat, 0.5);
-    cat.click(dot);
-    let mut last = cat.frame().origin;
-    let mut frames = 0;
-    while cat.frame().pose.jump.is_some() || frames == 0 {
-        if frames > 6 {
-            dot.x += 15.;
-            cat.point(dot);
+    for near in [true, false] {
+        let mut dot = Vec2::new(200., 500.);
+        let mut cat = Cat::new(dot);
+        cat.layout(48., 14., DESK);
+        tick(&mut cat, 0.5);
+        if !near {
+            dot.x += 200.;
         }
-        cat.advance(1. / 60.);
-        let o = cat.frame().origin;
-        assert!(o.distance(last) < 40., "jerk at {frames}");
-        assert!(o.distance(dot) < 150., "left behind at {frames}");
-        last = o;
-        frames += 1;
-        assert!(frames < 40, "pounce is too slow for repeated clicks");
+        cat.click(dot);
+        let busy = |cat: &Cat| {
+            let p = cat.frame().pose;
+            // The dot in reach is tapped, a far one is pounced on.
+            assert!(if near {
+                p.jump.is_none()
+            } else {
+                p.tap.is_none()
+            });
+            p.jump.or(p.tap).is_some()
+        };
+        let mut last = cat.frame().origin;
+        let mut frames = 0;
+        while busy(&cat) || frames == 0 {
+            if frames > 6 {
+                dot.x += 15.;
+                cat.point(dot);
+            }
+            cat.advance(1. / 60.);
+            let o = cat.frame().origin;
+            assert!(o.distance(last) < 40., "{near}: jerk at {frames}");
+            // A pounce needs its run-up first.
+            let late = near || frames > 16;
+            let behind = o.distance(dot);
+            assert!(!late || behind < 150., "{near} {frames}: {behind} behind");
+            last = o;
+            frames += 1;
+            assert!(frames < 40, "too slow for repeated clicks");
+        }
+        assert!(frames > 20, "{near}: nothing happened");
+        tick(&mut cat, 0.5);
+        assert!(beside(gap(&cat, dot)));
     }
-    tick(&mut cat, 0.5);
-    assert!(beside(gap(&cat, dot)));
+}
+
+#[test]
+fn a_tap_puts_one_paw_next_to_the_dot_and_keeps_the_body_still() {
+    use mochi_core::Rig;
+    for i in 0..8 {
+        let dot = Vec2::new(0., 520.) + direction(i) * 200.;
+        let mut cat = Cat::new(Vec2::new(0., 520.));
+        cat.layout(48., 14., DESK);
+        cat.point(dot);
+        tick(&mut cat, 1.);
+        let start = cat.frame().origin;
+        cat.click(dot);
+        let mut paw = f32::MAX;
+        for k in 0..60 {
+            // An impatient second click during the tap repeats it once.
+            if k == 10 {
+                cat.click(dot);
+            }
+            cat.advance(1. / 60.);
+            let f = cat.frame();
+            assert!(f.origin.distance(start) < 20., "{i}: steps back at {k}");
+            if f.pose.tap.is_some() {
+                for p in &Rig::new(f.pose).paws[..2] {
+                    paw = paw.min(f.project(p.center).distance(dot));
+                }
+            }
+            assert_eq!(f.pose.tap.is_some(), k < 59, "{i} {k}");
+        }
+        assert!((20. ..32.).contains(&paw), "{i}: {paw}");
+    }
 }
 
 #[test]
@@ -290,4 +340,73 @@ fn a_resting_mochi_does_not_creep_or_jitter() {
         assert!(asleep.distance(cat.frame().origin) < 2., "{i} asleep");
         assert!(cat.frame().pose.sleep > 0.99);
     }
+}
+
+#[test]
+fn a_slow_drag_turns_mochi_around() {
+    for hz in [30, 60, 144] {
+        for speed in [25., 60., 120.] {
+            for i in 0..8 {
+                let way = direction(i);
+                let mut dot = Vec2::new(0., 520.);
+                let mut cat = Cat::new(dot);
+                cat.layout(48., 14., DESK);
+                // Arrive running the other way, rest, then come back slowly.
+                dot -= way * 300.;
+                cat.point(dot);
+                tick(&mut cat, 1.);
+                let start = cat.frame().origin;
+                for _ in 0..(300. / speed * hz as f32) as i32 {
+                    dot += way * speed / hz as f32;
+                    cat.point(dot);
+                    cat.advance(1. / hz as f32);
+                }
+                let f = cat.frame();
+                assert!((f.origin - start).dot(way) > 100.);
+                let facing = Vec2::new(f.pose.yaw.sin(), f.pose.yaw.cos()).dot(way);
+                assert!(facing > 0.8, "{hz} Hz, {speed} px/s, {i}: {facing}");
+                assert!(f.pose.walk > 0.1, "{speed} px/s slides without steps");
+            }
+        }
+    }
+}
+
+#[test]
+fn dragging_away_after_a_click_never_makes_mochi_jump() {
+    let mut worst = (0f32, String::new());
+    for i in 0..8 {
+        for wait in 0..30 {
+            for (length, frames) in [(364., 14), (150., 10), (600., 20)] {
+                for far in [true, false] {
+                    let mut dot = Vec2::new(0., 520.);
+                    let mut cat = Cat::new(dot);
+                    cat.layout(48., 14., DESK);
+                    dot += direction(i) * 200.;
+                    cat.point(dot);
+                    // Click on the run for a pounce, or after settling.
+                    tick(&mut cat, if far { 0.04 } else { 1. });
+                    cat.click(dot);
+                    let mut last = cat.frame().origin;
+                    for k in 0..wait + 70 {
+                        let moving = (wait..wait + frames).contains(&k);
+                        if moving {
+                            dot -= direction(i) * length / frames as f32;
+                        }
+                        cat.point(dot);
+                        cat.advance(1. / 60.);
+                        let o = cat.frame().origin;
+                        // With the hand still, any big step is a jump.
+                        if !moving && k > wait + frames && o.distance(last) > worst.0 {
+                            worst = (
+                                o.distance(last),
+                                format!("way {i} wait {wait} length {length} far {far} at {k}"),
+                            );
+                        }
+                        last = o;
+                    }
+                }
+            }
+        }
+    }
+    assert!(worst.0 < 45., "{worst:?}");
 }

@@ -3,7 +3,12 @@ use crate::{Frame, Rig, Vec2};
 use glam::{Mat2, Mat3, Vec3, vec3};
 
 /// A few ellipses that together cover the drawn cat.
-pub struct Outline(Vec<(Vec2, Mat2)>);
+pub struct Outline {
+    parts: Vec<(Vec2, Mat2)>,
+    /// Corners of the box around the cat itself, without the margin.
+    pub low: Vec2,
+    pub high: Vec2,
+}
 
 impl Outline {
     /// `margin` widens every part, in display pixels.
@@ -11,6 +16,7 @@ impl Outline {
         let rig = Rig::new(frame.pose);
         let view = frame.pose.view();
         let mut parts = Vec::with_capacity(28);
+        let (mut low, mut high) = (Vec2::MAX, Vec2::MIN);
         let mut add = |center: Vec3, axes: Mat3, grow: f32| {
             // An ellipsoid projects to the ellipse with this shape matrix.
             let m = view * axes * (grow * frame.pixels);
@@ -20,10 +26,14 @@ impl Outline {
             let k = margin / ((shape.x_axis.x + shape.y_axis.y) * 0.5).sqrt();
             let extra = margin * margin * (1. + 1. / k.max(1e-4));
             let wide = shape * (1. + k) + Mat2::from_diagonal(Vec2::splat(extra));
-            parts.push((frame.project(center), wide.inverse()));
+            let center = frame.project(center);
+            let half = Vec2::new(shape.x_axis.x, shape.y_axis.y).map(f32::sqrt);
+            low = low.min(center - half);
+            high = high.max(center + half);
+            parts.push((center, wide.inverse()));
         };
         add(rig.body.center, rig.body.axes, 1.06);
-        add(rig.head.center, rig.head.axes, 1.09);
+        add(rig.head.center, rig.head.axes, 1.13);
         for ear in rig.ears {
             let shape = Mat3::from_diagonal(vec3(0.29, 0.27, 0.17));
             add(
@@ -41,15 +51,15 @@ impl Outline {
                 add(pair[0].lerp(pair[1], t), r, 1.);
             }
         }
-        Self(parts)
+        Self { parts, low, high }
     }
     /// How far the outline must travel along the unit vector `way` to uncover `dot`.
     pub fn escape(&self, dot: Vec2, way: Vec2) -> f32 {
         let mut far = 0.;
         // Leaving one part may lead into the next, so repeat until clear.
-        for _ in 0..self.0.len() {
+        for _ in 0..self.parts.len() {
             let before = far;
-            for &(center, m) in &self.0 {
+            for &(center, m) in &self.parts {
                 let p = dot - way * far - center;
                 let c = p.dot(m * p) - 1.;
                 if c < 0. {

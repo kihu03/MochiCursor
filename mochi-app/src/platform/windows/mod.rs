@@ -228,12 +228,7 @@ fn desktop(options: Options) -> Result<()> {
                 let saved = if options.demo {
                     Ok(())
                 } else {
-                    let startup = if next.startup != settings.startup {
-                        settings::startup(next.startup)
-                    } else {
-                        Ok(())
-                    };
-                    startup.and_then(|()| settings::save(&next))
+                    settings::change(&settings, &next)
                 };
                 match saved {
                     Ok(()) => settings = next,

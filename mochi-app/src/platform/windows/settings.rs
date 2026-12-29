@@ -12,17 +12,46 @@ fn file() -> io::Result<PathBuf> {
 }
 pub fn load() -> Settings {
     let bytes = file().ok().and_then(|p| fs::read(p).ok());
-    Settings::decode(bytes.as_deref())
+    let mut settings = Settings::decode(bytes.as_deref());
+    // Windows' own list decides, whatever the file says.
+    if let Ok(on) = runs(RUN) {
+        settings.startup = on;
+    }
+    settings
 }
-pub fn save(settings: &Settings) -> io::Result<()> {
+/// Save `next`, leaving Windows' startup list as it was if that fails.
+pub fn change(old: &Settings, next: &Settings) -> io::Result<()> {
+    if next.startup == old.startup {
+        return save(next);
+    }
+    run_value(RUN, next.startup)?;
+    save(next).inspect_err(|_| {
+        let _ = run_value(RUN, old.startup);
+    })
+}
+fn save(settings: &Settings) -> io::Result<()> {
     let path = file()?;
     fs::create_dir_all(path.parent().unwrap())?;
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, settings.encode())?;
     fs::rename(tmp, path)
 }
-pub fn startup(enable: bool) -> io::Result<()> {
-    run_value(RUN, enable)
+fn runs(key: &str) -> io::Result<bool> {
+    let code = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            wide(key).as_ptr(),
+            wide(VALUE).as_ptr(),
+            RRF_RT_REG_SZ,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+        )
+    };
+    if code == ERROR_FILE_NOT_FOUND {
+        return Ok(false);
+    }
+    status(code).map(|()| true)
 }
 fn status(code: u32) -> io::Result<()> {
     if code == ERROR_SUCCESS {
@@ -102,9 +131,12 @@ mod tests {
             Ok::<_, io::Error>(String::from_utf16_lossy(&data[..n as usize / 2 - 1]))
         };
         let written = run_value(&name, true).and_then(|_| read());
+        let on = runs(&name);
         let removed = run_value(&name, false).and_then(|_| read());
+        let off = runs(&name);
         let cleanup = unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, key.as_ptr()) };
         assert_eq!(cleanup, ERROR_SUCCESS);
+        assert!(on.unwrap() && !off.unwrap());
         assert_eq!(
             written.unwrap(),
             format!("\"{}\"", std::env::current_exe().unwrap().display())

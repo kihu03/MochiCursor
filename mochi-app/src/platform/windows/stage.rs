@@ -77,7 +77,9 @@ impl Pointer {
             let (from, to) = (STOPS[i.saturating_sub(1)], STOPS[i]);
             let x = size.x * (from.0 + (to.0 - from.0) * u);
             let y = size.y * (from.1 + (to.1 - from.1) * u);
-            let down = i % 2 == 1 && (0.6..0.7).contains(&since);
+            // One click on the run for a pounce, the others at rest for a tap.
+            let press = if i == 3 { 0.1 } else { 0.6 };
+            let down = i % 2 == 1 && (press..press + 0.1).contains(&since);
             let click = down && !self.down;
             self.down = down;
             return Some((

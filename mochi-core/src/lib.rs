@@ -1,11 +1,12 @@
 //! Platform-independent motion and poses for Mochi.
-pub use glam::Vec2;
+pub use glam::{Vec2, Vec3};
 mod outline;
 mod rig;
 mod settings;
+use glam::{Mat2, vec3};
 use outline::Outline;
 pub use rig::{Part, Rig};
-use rig::{foot, pulse, smooth};
+use rig::{foot, lead, pulse, smooth};
 pub use settings::{Coat, Settings, Size};
 use std::f32::consts::{PI, TAU};
 
@@ -19,6 +20,13 @@ const TOE: f32 = 0.85;
 const EARS: f32 = 1.6;
 /// Half width and height Mochi needs on the screen.
 const BODY: Vec2 = Vec2::new(0.9, 1.75);
+/// Mochi turns towards where it has actually gone over this many units.
+const LEASH: f32 = 0.2;
+/// How fast it may swing around the dot to its other side, in radians per second.
+const SWING: f32 = 16.;
+/// A click with the dot already this close to its place is answered by a tap.
+const NEAR_BY: f32 = 0.5;
+const TAP: f32 = 0.5;
 /// How quickly the distance to the dot shrinks, per second.
 const PURSUIT: f32 = 16.;
 /// The screen shows Mochi this much later than the pointer, in seconds.
@@ -35,6 +43,9 @@ pub struct Pose {
     pub time: f32,
     pub phase: f32,
     pub jump: Option<f32>,
+    /// Seconds into a tap with one front paw, and where that paw goes.
+    pub tap: Option<f32>,
+    pub aim: Vec3,
     pub tilt: f32,
     pub ear: f32,
     pub blink: f32,
@@ -75,6 +86,10 @@ pub struct Cat {
     radius: f32,
     lead: Vec2,
     seen: Vec2,
+    /// A point dragged behind Mochi on a short leash; it shows the way it goes.
+    trail: Vec2,
+    /// Another click came while Mochi was tapping.
+    again: bool,
     idle: f32,
     speed: f32,
     turn: f32,
@@ -103,6 +118,8 @@ impl Cat {
             radius: 14.,
             lead: Vec2::ZERO,
             seen: point,
+            trail: origin,
+            again: false,
             idle: 0.,
             speed: 0.,
             turn: 0.,
@@ -143,30 +160,65 @@ impl Cat {
         }
     }
     fn middle(&self) -> Vec2 {
-        self.frame.project(glam::Vec3::Y * 0.6)
+        self.frame.project(Vec3::Y * 0.6)
     }
-    /// Move `origin` just enough that Mochi, in its present pose, covers
-    /// neither the dot nor the short way the hand is about to take it.
-    fn uncover(&self, origin: Vec2) -> Vec2 {
+    fn outline(&self, origin: Vec2) -> Outline {
         let frame = Frame {
             origin,
             ..self.frame()
         };
-        let outline = Outline::new(frame, self.radius);
-        let middle = frame.project(glam::Vec3::Y * 0.6);
-        let mut moved = Vec2::ZERO;
+        Outline::new(frame, self.radius)
+    }
+    /// How far an `outline` drawn at `origin` and already `moved` must go to
+    /// cover neither the dot nor the short way the hand is about to take it,
+    /// straight away from the dot or only along `way`.
+    fn clear(&self, outline: &Outline, origin: Vec2, mut moved: Vec2, way: Option<Vec2>) -> Vec2 {
+        let middle = origin + self.middle() - self.frame.origin;
         for _ in 0..3 {
             let before = moved;
             for ahead in [0., 0.5, 1.] {
                 let dot = self.dot + self.lead * ahead;
-                let way = (middle + moved - dot).normalize_or(-Vec2::Y);
+                let way = way.unwrap_or((middle + moved - dot).normalize_or(-Vec2::Y));
                 moved += way * outline.escape(dot - moved, way);
             }
             if moved == before {
                 break;
             }
         }
-        origin + moved
+        moved
+    }
+    /// The nearest place to `origin` where the present pose is completely on
+    /// the screen and off the dot. The dot wins if there is no such place.
+    fn place(&self, origin: Vec2) -> Vec2 {
+        let outline = self.outline(origin);
+        let [left, top, right, bottom] = self.area;
+        let fit = |moved: Vec2| {
+            (moved.min(Vec2::new(right, bottom) - outline.high))
+                .max(Vec2::new(left, top) - outline.low)
+        };
+        let straight = self.clear(&outline, origin, fit(Vec2::ZERO), None);
+        let held = fit(straight);
+        if held == straight {
+            return origin + straight;
+        }
+        // Squeezed between the dot and an edge: slide along the edge instead.
+        [Vec2::X, -Vec2::X, Vec2::Y, -Vec2::Y]
+            .map(|way| self.clear(&outline, origin, held, Some(way)))
+            .into_iter()
+            .filter(|&moved| fit(moved) == moved)
+            .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared()))
+            .map_or(origin + straight, |moved| origin + moved)
+    }
+    /// Go from `last` to `next`, but around the dot rather than through it.
+    fn around(&self, last: Vec2, next: Vec2, dt: f32) -> Vec2 {
+        let center = self.dot - (self.middle() - self.frame.origin);
+        let (a, b) = (last - center, next - center);
+        let turn = a.perp_dot(b).atan2(a.dot(b));
+        let most = SWING * dt;
+        if turn.abs() <= most || a.length() > 2.6 * self.frame().pixels {
+            return next;
+        }
+        center + Vec2::from_angle(most * turn.signum()).rotate(a.normalize()) * b.length()
     }
     /// Where Mochi stands when coming from `from`: the nearest place that puts
     /// the dot on the edge of its outline. Running up, the dot is above its
@@ -210,6 +262,16 @@ impl Cat {
         if self.strike.is_some() {
             return;
         }
+        if self.frame.pose.tap.is_some() {
+            self.again = true;
+            return;
+        }
+        let there = self.stand(self.frame.origin).distance(self.frame.origin);
+        if there < NEAR_BY * self.frame.pixels {
+            self.frame.pose.tap = Some(0.);
+            self.idle = 0.;
+            return;
+        }
         let start = self.frame.origin;
         let pixels = self.frame.pixels;
         let delta = point - start;
@@ -239,7 +301,7 @@ impl Cat {
             jump: Some(0.5),
             ..Pose::default()
         };
-        let v = hit.project(glam::Vec3::Z);
+        let v = hit.project(Vec3::Z);
         // The paws come down just short of the dot.
         let end = point - hit.project(foot(yaw, true)) * pixels;
         let landed = Outline::new(
@@ -272,8 +334,7 @@ impl Cat {
         self.idle = 0.;
     }
     fn pounce(&mut self, dt: f32) {
-        let end = self.strike.as_ref().map(|p| p.end + p.drift);
-        let home = self.stand(end.unwrap_or(self.frame.origin));
+        let home = self.stand(self.frame.origin);
         let p = self.strike.as_mut().unwrap();
         p.elapsed += dt * POUNCE;
         // The whole leap slides along when the hand moves on after clicking.
@@ -318,6 +379,39 @@ impl Cat {
         }
     }
 
+    /// Which way to face to tap the dot, and where to put the paw for it.
+    fn reach(&mut self) -> f32 {
+        let px = self.frame.pixels;
+        let d = (self.dot - self.frame.origin) / px;
+        let facing = d.x.atan2(d.y + 0.8);
+        // Aim for the final view of the tap, not for the way there.
+        let view = Pose {
+            yaw: facing,
+            tap: Some(0.2),
+            ..Pose::default()
+        };
+        let start = vec3(0.17 * lead(facing), 0.14, 0.95);
+        let at = view.project(start);
+        // Half a paw short of the dot's own clearance.
+        let gap = d - at;
+        let gap = gap - gap.normalize_or_zero() * (self.radius / px + 0.21);
+        // The smallest natural change of the paw that closes the gap.
+        let m = view.view();
+        let (jx, jy) = (m.row(0), -m.row(1));
+        let ease = vec3(0.12, 0.35, 1.);
+        let k = Mat2::from_cols_array(&[
+            jx.dot(ease * jx) + 0.02,
+            jx.dot(ease * jy),
+            jx.dot(ease * jy),
+            jy.dot(ease * jy) + 0.02,
+        ])
+        .inverse()
+            * gap;
+        self.frame.pose.aim = (start + ease * (jx * k.x + jy * k.y))
+            .clamp(vec3(-0.4, 0.13, 0.7), vec3(0.4, 0.95, 1.55));
+        facing
+    }
+
     pub fn advance(&mut self, dt: f32) {
         let dt = dt.clamp(0., 0.1);
         if dt > 0. {
@@ -327,10 +421,22 @@ impl Cat {
         }
         self.frame.pose.time = (self.frame.pose.time + dt) % 3600.;
         if self.strike.is_some() {
+            let last = self.frame.origin;
             self.pounce(dt);
-            self.frame.origin = self.uncover(self.frame.origin);
+            let next = self.around(last, self.place(self.frame.origin), dt);
+            self.frame.origin = self.place(next);
+            self.trail = self.frame.origin;
             return;
         }
+        let tapping = self.frame.pose.tap.map(|t| {
+            let t = t + dt;
+            self.frame.pose.tap = if t < TAP {
+                Some(t)
+            } else {
+                std::mem::take(&mut self.again).then_some(0.)
+            };
+            self.reach()
+        });
         // Once settled, only a dot that would be covered moves Mochi, so
         // breathing and tail wags do not make it creep.
         let goal = if self.idle > 0.4 {
@@ -338,7 +444,18 @@ impl Cat {
         } else {
             self.stand(self.frame.origin)
         };
-        let target = self.uncover(goal);
+        let target = self.place(goal);
+        let last = self.frame.origin;
+        // Slow drags never get far ahead of Mochi, so the way it has really
+        // gone counts as well as the way it still has to go.
+        if self.idle > 0.4 {
+            self.trail = last;
+        }
+        let gone = last - self.trail;
+        let leash = LEASH * self.frame.pixels;
+        if gone.length() > leash {
+            self.trail = last - gone.normalize() * leash;
+        }
         let resting = self.lead == Vec2::ZERO;
         let f = &mut self.frame;
         let v = target - f.origin;
@@ -362,20 +479,31 @@ impl Cat {
             dt,
         );
         self.speed = distance * PURSUIT;
-        if distance > 0.05 {
+        if distance > 0.05 || tapping.is_some() {
             f.origin += v * (1. - (-PURSUIT * dt).exp());
             // Short corrections are a shuffle of the paws, not a change of heading.
-            let diff = if distance > 0.3 * px {
-                let d = wrap(v.x.atan2(v.y) - f.pose.yaw);
+            let heading = if distance > 0.3 * px {
+                Some(v)
+            } else {
+                (gone.length() >= leash * 0.999).then_some(gone)
+            };
+            let facing = match tapping {
+                Some(yaw) if distance < NEAR_BY * px => Some(yaw),
+                _ => heading.map(|v| v.x.atan2(v.y)),
+            };
+            let diff = facing.map_or(0., |yaw| {
+                let d = wrap(yaw - f.pose.yaw);
+                // The way it has gone is only a rough guide while it slows down.
+                if tapping.is_none() && distance <= 0.3 * px && d.abs() < 0.35 {
+                    return 0.;
+                }
                 // Almost straight behind, keep turning the way it already turns.
                 if d.abs() > 2.2 && d * self.turn < 0. {
                     d - TAU * d.signum()
                 } else {
                     d
                 }
-            } else {
-                0.
-            };
+            });
             self.turn = damp(self.turn, (diff * 20.).clamp(-16., 16.), 40., dt);
             f.pose.yaw = wrap(f.pose.yaw + (self.turn * dt).clamp(diff.min(0.), diff.max(0.)));
         } else {
@@ -383,12 +511,18 @@ impl Cat {
             self.turn = 0.;
         }
         let s = &mut f.pose;
-        let pace = if distance < 0.06 * px {
+        let pace = if resting && distance < 0.06 * px {
             0.
         } else {
             self.speed / (1.24 * px)
         };
-        s.walk = damp(s.walk, pace.min(1.), 13., dt);
+        // The paw is busy: only shuffle a little to make room for it.
+        let most = if tapping.is_some() && distance < NEAR_BY * px {
+            0.15
+        } else {
+            1.
+        };
+        s.walk = damp(s.walk, pace.min(most), 13., dt);
         s.phase =
             (s.phase + dt * (5.6 + self.speed / px * 3.48).min(27.) * (s.walk * 2.8).min(1.)) % TAU;
         s.lean = damp(s.lean, (self.turn * 0.15).clamp(-1., 1.), 7., dt);
@@ -422,6 +556,7 @@ impl Cat {
         s.ear = 0.39 * pulse(0., 0.086, 0.27, k) - 0.163 * pulse(0.14, 0.28, 0.46, k)
             + 0.129 * pulse(0.32, 0.44, 0.57, k);
         s.blink = pulse(-0.082, 0., 0.123, t % 3.61 - 2.4);
-        self.frame.origin = self.uncover(self.frame.origin);
+        let next = self.around(last, self.frame.origin, dt);
+        self.frame.origin = self.place(next);
     }
 }

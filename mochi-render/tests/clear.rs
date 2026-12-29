@@ -105,7 +105,16 @@ fn play(gpu: &mut Renderer, pixels: f32, seed: u32, late: usize) -> (usize, Vec<
 #[test]
 fn the_dot_never_touches_mochi() {
     let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
-    for (pixels, seed) in [(36., 3), (48., 7), (48., 11), (64., 5)] {
+    for (pixels, seed) in [
+        (36., 3),
+        (48., 7),
+        (48., 11),
+        (64., 5),
+        (64., 21),
+        (36., 33),
+        (48., 45),
+        (64., 57),
+    ] {
         let (_, bad) = play(&mut gpu, pixels, seed, 0);
         assert!(
             bad.is_empty(),
