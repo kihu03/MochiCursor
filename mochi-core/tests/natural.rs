@@ -109,7 +109,7 @@ fn moving_the_dot_during_a_roll_never_makes_mochi_leap() {
         for y in (380..=550).step_by(17) {
             for wait in [0.1, 0.17, 0.4] {
                 let mut s = Scene::new(60.);
-                s.cat.wheel(-5.);
+                s.cat.wheel(-1.);
                 s.rest(wait);
                 s.go(Vec2::new(x as f32, y as f32), 0.33, false);
                 s.reset();
@@ -120,7 +120,7 @@ fn moving_the_dot_during_a_roll_never_makes_mochi_leap() {
     }
     // Gone far away: Mochi gets going before it gets fast.
     let mut s = Scene::new(60.);
-    s.cat.wheel(-5.);
+    s.cat.wheel(-1.);
     s.rest(0.25);
     s.go(Vec2::new(1600., 350.), 0.25, false);
     let mut last = 0.;
@@ -155,10 +155,10 @@ fn mochi_catches_up_after_a_trick_that_held_it_back() {
 }
 
 #[test]
-fn a_quick_flick_of_the_wheel_rolls_mochi_even_after_a_long_frame() {
+fn one_notch_rolls_mochi_even_after_a_long_frame() {
     for ms in [16., 45., 66., 90.] {
         let mut s = Scene::new(60.);
-        s.cat.wheel(-5.);
+        s.cat.wheel(-1.);
         s.cat.advance(ms / 1000.);
         assert_eq!(s.cat.act(), Some(Act::Roll), "{ms} ms");
     }
@@ -240,49 +240,50 @@ fn only_a_press_held_next_to_mochi_and_then_dragged_picks_it_up() {
 }
 
 #[test]
-fn reading_with_the_wheel_only_twitches_an_ear() {
+fn every_somersault_is_finished_before_the_next_one_starts() {
     for hz in [30., 60., 144.] {
-        // Notches in a burst, seconds between them, and between bursts.
-        for (burst, gap, pause) in [(1, 0., 0.6), (3, 0.07, 0.6), (4, 0.14, 0.4), (12, 0.2, 0.2)] {
+        // Seconds between notches: slow reading up to a spinning wheel.
+        for gap in [0.5, 0.2, 0.05, 0.01] {
             let mut s = Scene::new(hz);
-            let (mut ear, mut last) = (0f32, 0f32);
-            for _ in 0..8 {
-                for _ in 0..burst {
+            let (mut rolls, mut last, mut next) = (0, None, 0.);
+            let mut before = s.cat.frame().pose;
+            let mut was = None;
+            for k in 0..(8. * hz) as usize {
+                let t = k as f32 / hz;
+                while next <= t && t < 5. {
                     s.cat.wheel(-1.);
-                    for _ in 0..((gap * hz) as usize).max(1) {
-                        s.frame();
-                        let now = s.cat.frame().pose.ear;
-                        ear = ear.max(now);
-                        assert!(
-                            (now - last).abs() < 9. / hz + 0.1,
-                            "{hz} Hz: ear {last} to {now}"
-                        );
-                        last = now;
-                    }
+                    next += gap;
                 }
-                for _ in 0..(pause * hz) as usize {
-                    s.frame();
-                    ear = ear.max(s.cat.frame().pose.ear);
-                    last = s.cat.frame().pose.ear;
+                s.frame();
+                let now = s.cat.frame().pose;
+                let act = s.cat.act();
+                if act == Some(Act::Roll) && was != act {
+                    assert_eq!(before.spin, 0., "{hz} Hz, {gap}: still turning");
+                    assert!(before.curl < 0.1, "{hz} Hz, {gap}: starts half curled");
+                    assert!(last.is_none_or(|l| t - l > 0.9), "{hz} Hz, {gap}: too soon");
+                    last = Some(t);
+                    rolls += 1;
                 }
+                // Forwards only, and never cut short.
+                assert!(
+                    now.spin >= before.spin || before.spin > 6.2,
+                    "{hz} Hz, {gap}"
+                );
+                (before, was) = (now, act);
             }
-            assert!(
-                !s.seen.contains(&Some(Act::Roll)),
-                "{hz} Hz, bursts of {burst}"
-            );
-            assert!(
-                (0.4..0.7).contains(&ear),
-                "{hz} Hz, bursts of {burst}: ear {ear}"
-            );
-            assert!(s.step < 8., "walks away while reading");
+            assert!((4..=6).contains(&rolls), "{hz} Hz, {gap}: {rolls} rolls");
+            // None are left over from before the wheel stopped.
+            assert!(last.unwrap() < 6.3, "{hz} Hz, {gap}: still going");
+            assert!(s.step < 8., "{hz} Hz, {gap}: rolls away");
         }
-        // Racing through a long page.
+        // The hand leaves: finish the somersault, then follow.
         let mut s = Scene::new(hz);
-        for _ in 0..8 {
-            s.cat.wheel(-1.);
-            s.rest(0.045);
-        }
-        assert_eq!(s.cat.act(), Some(Act::Roll), "{hz} Hz");
+        s.cat.wheel(-1.);
+        s.rest(0.2);
+        s.go(s.dot + Vec2::X * 500., 0.3, false);
+        assert_eq!(s.cat.act(), Some(Act::Roll), "{hz} Hz: cut short");
+        s.rest(1.5);
+        assert!(s.cat.act().is_none() && s.gap() < 130.);
     }
 }
 

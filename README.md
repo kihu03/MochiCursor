@@ -8,7 +8,7 @@ Run `dist/MochiCursor.exe`. Mochi runs right behind the dot without ever coverin
 
 - Press next to Mochi, hold for a moment, then drag: the dot lifts it by the scruff. Let go and it drops.
 - Stroke its head slowly, or press the middle button: it purrs.
-- Right-click: it meows. Volume keys: it dances. Wheel: an ear twitches; spin it fast and Mochi curls up and somersaults on the spot.
+- Right-click: it meows. Volume keys: it dances. Wheel: it somersaults on the spot, one after another while you scroll.
 - Shake the mouse: it gets dizzy. Click while it sleeps: it jumps up.
 
 The overlay never takes clicks or focus.

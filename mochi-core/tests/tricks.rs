@@ -225,12 +225,12 @@ fn the_wheel_rolls_mochi_head_first_on_the_spot() {
             drag(&mut cat, &mut dot, to, 600., |_, _| {});
             tick(&mut cat, 0.8);
             let start = cat.frame();
-            cat.wheel(-5.);
+            cat.wheel(-1.);
             cat.advance(DT);
             assert_eq!(cat.act(), Some(Act::Roll), "{x}");
             let (mut spin, mut last) = (0f32, start.origin);
             let mut first = None;
-            for k in 0..90 {
+            for k in 0..65 {
                 cat.advance(DT);
                 let f = cat.frame();
                 assert!(f.origin.distance(last) < 20., "{x} jerks at {k}");
@@ -245,12 +245,11 @@ fn the_wheel_rolls_mochi_head_first_on_the_spot() {
                     first = Some(top.z);
                 }
             }
-            assert!(spin > 12., "{x}: {spin}");
+            assert!(spin > 6.2, "{x}: {spin}");
             let turned = (cat.frame().pose.yaw - start.pose.yaw).sin().abs();
             assert!(turned < 0.5, "{x} faces another way: {turned}");
             assert!(first.unwrap() > 0.4, "{x}: not head first");
             back_to_normal(&mut cat);
-            tick(&mut cat, 3.);
         }
     }
 }

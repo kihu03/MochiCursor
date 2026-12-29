@@ -164,7 +164,7 @@ fn rolling_on_the_spot_stays_clear_of_the_dot() {
             for _ in 0..300 {
                 cat.advance(1. / 60.);
             }
-            cat.wheel(-6.);
+            cat.wheel(-1.);
             for k in 0..100 {
                 cat.advance(1. / 60.);
                 if touching(&mut gpu, &mut image, &cat, dot) {

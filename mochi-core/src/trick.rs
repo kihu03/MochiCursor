@@ -11,18 +11,13 @@ const STROKE: (f32, f32) = (0.15, 0.3);
 const REACH: f32 = 2.2;
 const HOLD: f32 = 0.3;
 const DRAG: f32 = 8.;
-/// Notches of the wheel that make a flick, and how fast they are forgotten.
-const FLICK: f32 = 4.;
+/// How fast turns of the wheel are forgotten, so that none pile up.
 const FORGET: f32 = 3.;
-/// Least time between two rolls and between two twitches of the ear.
-const RESPITE: f32 = 3.;
-const TWITCH: f32 = 1.2;
 /// Speed at 100% scaling and number of reversals that count as shaking.
 const SHAKE: f32 = 800.;
 const REVERSALS: usize = 5;
-/// Room the ball needs around its middle, and how many turns it makes.
+/// Room the ball needs around its middle.
 const ROUND: f32 = 1.16;
-const TURNS: f32 = 2.;
 const FALL: f32 = 0.35;
 /// Room Mochi needs around the dot to hang at all, and to hang fully.
 const BELOW: (f32, f32) = (1.5, 2.3);
@@ -48,7 +43,7 @@ impl Act {
         match self {
             Self::Stretch => 1.35,
             Self::Startle => 0.75,
-            Self::Roll => 1.4,
+            Self::Roll => 1.15,
             Self::Dizzy => 2.6,
             Self::Meow => 1.,
             Self::Purr => 1.9,
@@ -95,12 +90,8 @@ pub(super) struct Tricks {
     shakes: Vec<f32>,
     wheel: f32,
     notches: f32,
-    tired: f32,
-    /// Seconds until the ear may twitch again.
-    ear: f32,
     /// Where the ball turns.
     spot: Vec2,
-    seen: Vec2,
     fall: f32,
     /// How far Mochi still is from hanging right under the dot.
     slip: Vec2,
@@ -124,7 +115,6 @@ impl Cat {
             || self.frame.pose.tap.is_some()
             || self.tricks.now.is_some()
             || self.tricks.touch
-            || self.tricks.ear > TWITCH - 0.5
     }
     /// Sounds started since the last call.
     pub fn sounds(&mut self) -> Vec<Sound> {
@@ -165,11 +155,6 @@ impl Cat {
             self.start(Act::Dance);
         }
     }
-    /// Twist of the ear that heard the wheel: two quick flicks.
-    pub(super) fn twitch(&self) -> f32 {
-        let t = TWITCH - self.tricks.ear;
-        0.62 * pulse(0., 0.09, 0.24, t) + 0.5 * pulse(0.2, 0.3, 0.48, t)
-    }
     pub(super) fn free(&self) -> bool {
         self.act().is_none_or(Act::light)
     }
@@ -204,8 +189,6 @@ impl Cat {
         let scale = self.radius / 14.;
         let t = &mut self.tricks;
         t.still += dt;
-        t.tired -= dt;
-        t.ear = (t.ear - dt).max(0.);
         if dt > 0. {
             t.velocity += (step / dt - t.velocity) * (1. - (-30. * dt).exp());
         }
@@ -244,11 +227,9 @@ impl Cat {
         let ready = self.free() && self.strike.is_none() && self.frame.pose.tap.is_none();
         let fresh = std::mem::take(&mut self.tricks.notches);
         let t = &mut self.tricks;
-        t.wheel = t.wheel * (-FORGET * dt).exp() + fresh;
-        if fresh != 0. && t.ear <= 0. {
-            t.ear = TWITCH;
-        }
-        if ready && t.wheel.abs() > FLICK && t.tired <= 0. {
+        // Turning on during a somersault earns one more, not one per notch.
+        t.wheel = (t.wheel * (-FORGET * dt).exp() + fresh).clamp(-1., 1.);
+        if ready && t.wheel.abs() > 0.8 {
             self.roll();
         }
         if let Some(press) = &mut self.tricks.held {
@@ -332,6 +313,12 @@ impl Cat {
     }
     /// Curl up and tumble on the spot, head first the way Mochi is facing.
     fn roll(&mut self) {
+        self.tricks.spot = self.clearing();
+        self.tricks.wheel = 0.;
+        self.start(Act::Roll);
+    }
+    /// The nearest place with room for the ball, off the dot.
+    fn clearing(&self) -> Vec2 {
         let px = self.frame.pixels;
         let middle = self.frame.pose.project(Vec3::Y * BALL) * px;
         let from = self.frame.origin + middle;
@@ -351,11 +338,7 @@ impl Cat {
             .into_iter()
             .find(|&p| fit(p) == p)
             .unwrap_or(fit(clear(first)));
-        self.tricks.spot = spot - middle;
-        self.tricks.seen = self.dot;
-        self.tricks.wheel = 0.;
-        self.tricks.tired = Act::Roll.seconds() + RESPITE;
-        self.start(Act::Roll);
+        spot - middle
     }
     /// Where Mochi must be for the dot to hold its scruff. The dot keeps its
     /// size whatever Mochi's is, and stays just clear of the fur.
@@ -407,11 +390,11 @@ impl Cat {
         const END: f32 = f32::INFINITY;
         let goals = [
             is(Act::Stretch, 0., 1.05),
-            is(Act::Roll, 0., 1.15).max(tumbling),
+            is(Act::Roll, 0., 0.74).max(tumbling),
             is(Act::Dizzy, 0.5, UP),
             is(Act::Hang, 0., END) * room,
             is(Act::Dance, 0., 1.2),
-            is(Act::Purr, 0., 1.7) + is(Act::Dance, 0., 1.2) + is(Act::Roll, 0., 1.15),
+            is(Act::Purr, 0., 1.7) + is(Act::Dance, 0., 1.2) + is(Act::Roll, 0., 0.74),
             is(Act::Dizzy, 0., 2.3),
             is(Act::Startle, 0., 0.45),
             is(Act::Purr, 0., 1.7) + is(Act::Meow, 0., 0.9),
@@ -453,7 +436,7 @@ impl Cat {
                 let u = (t / 0.15).min(1.);
                 (self.tricks.fall * (1. - u * u), pulse(0.12, 0.2, 0.44, t))
             }
-            Some(Act::Roll) => (0., 0.6 * pulse(1.16, 1.25, 1.4, t)),
+            Some(Act::Roll) => (0., 0.6 * pulse(0.76, 0.84, 0.98, t)),
             _ => (0., 0.),
         };
         (s.hop, s.thud) = (hop, thud);
@@ -490,14 +473,13 @@ impl Cat {
         let px = self.frame.pixels;
         let (yaw, origin) = match act {
             Act::Roll => {
-                // The dot has gone somewhere else, or came too close.
+                // A dot that comes too close pushes the ball along. Mochi
+                // always finishes before it runs after the dot again.
                 let middle = self.frame.pose.project(Vec3::Y * BALL) * px;
-                let near = (self.tricks.spot + middle).distance(self.dot) < 0.9 * px;
-                if near || self.dot.distance(self.tricks.seen) > px {
-                    self.tricks.now = None;
-                    return false;
+                if (self.tricks.spot + middle).distance(self.dot) < ROUND * px {
+                    self.tricks.spot = self.clearing();
                 }
-                self.frame.pose.spin = TURNS * TAU * smooth(0.12, 1.22, t);
+                self.frame.pose.spin = TAU * smooth(0.1, 0.78, t);
                 let next = last + (self.tricks.spot - last) * (1. - (-12. * dt).exp());
                 (self.frame.pose.yaw, next)
             }

@@ -7,8 +7,7 @@ Trạng thái: đã duyệt (Kihu, 2026-12-29): "hãy làm luôn các, nới l�
 |---|---|
 | Vươn vai, ngáp | Chuột nhích khi mèo đang ngủ; thỉnh thoảng trước khi nằm |
 | Giật mình | Bấm khi mèo đang ngủ |
-| Giật một tai | Lăn con lăn từng nấc. Cách nhau ít nhất 1,2 giây |
-| Cuộn tròn lăn | Cuộn nhanh, khoảng 5 nấc trong 0,15 giây hoặc 6 nấc trong 0,3 giây. Lộn hai vòng về phía trước, tại chỗ, theo hướng mèo đang nhìn, nghỉ 3 giây giữa hai lần. Đốm đi quá một thân mèo hoặc chắn đường thì mèo thôi lăn và đi theo |
+| Lộn nhào | Con lăn chuột, từ nấc đầu tiên. Lộn một vòng về phía trước, tại chỗ, theo hướng mèo đang nhìn, mất 1,15 giây kể cả lúc đứng lại. Xong cú này mới tới cú sau; còn cuộn thì lộn tiếp, nấc cuộn thừa không dồn lại. Chuột đi chỗ khác thì mèo lộn xong rồi mới chạy theo |
 | Chóng mặt | Lắc chuột nhanh: 5 lần đổi hướng trong 1 giây |
 | Kêu meo, tim | Chuột phải |
 | Gừ gừ, tim | Chuột giữa, hoặc rê chậm về phía trán mèo khoảng 15 px trong 0,15 giây. Lướt nhanh qua thì không tính |
@@ -28,5 +27,5 @@ Trạng thái: đã duyệt (Kihu, 2026-12-29): "hãy làm luôn các, nới l�
 - Hai màn hình kề nhau: mèo được đứng vắt qua đường nối, trừ khi có thanh tác vụ hoặc khoảng trống ở giữa.
 
 ## Hệ quả
-- Kéo để bôi đen chữ, kéo cửa sổ và cuộn trang để đọc không làm mèo đu hay lăn (Kihu chọn, 2026-12-29).
+- Kéo để bôi đen chữ, kéo cửa sổ không làm mèo đu. Cuộn trang thì mèo lộn (Kihu chọn, 2026-12-29, thay cho ngưỡng cuộn nhanh).
 - Âm thanh phát lần lượt: tiếng mới cắt tiếng cũ.

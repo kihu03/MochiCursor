@@ -210,8 +210,8 @@ fn script(size: Vec2, before: f32, t: f32) -> Hand {
         held: (21.4..24.4).contains(&t),
         purr: at(8.6),
         meow: at(11.),
-        // One notch for the ear, then a flick for the roll.
-        wheel: -([10.8, 12.3, 12.35, 12.4, 12.45, 12.5, 12.55]
+        // Turned on a little: two somersaults, one after the other.
+        wheel: -([12.3, 12.6, 12.9, 13.2]
             .into_iter()
             .filter(|&moment| at(moment))
             .count() as f32),
