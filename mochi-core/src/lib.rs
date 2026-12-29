@@ -553,7 +553,10 @@ impl Cat {
         self.sense(dt, step);
         self.play(dt);
         if self.carry(dt) {
-            self.free_for = 0.;
+            // A somersault never stopped following, so it needs no new start.
+            if self.act() != Some(Act::Roll) {
+                self.free_for = 0.;
+            }
             return;
         }
         // Roll on to the nearest upright position.

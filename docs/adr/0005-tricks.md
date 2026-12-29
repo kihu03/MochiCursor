@@ -7,7 +7,7 @@ Trạng thái: đã duyệt (Kihu, 2026-12-29): "hãy làm luôn các, nới l�
 |---|---|
 | Vươn vai, ngáp | Chuột nhích khi mèo đang ngủ; thỉnh thoảng trước khi nằm |
 | Giật mình | Bấm khi mèo đang ngủ |
-| Lộn nhào | Con lăn chuột, từ nấc đầu tiên. Lộn một vòng về phía trước, tại chỗ, theo hướng mèo đang nhìn, mất 1,15 giây kể cả lúc đứng lại. Xong cú này mới tới cú sau; còn cuộn thì lộn tiếp, nấc cuộn thừa không dồn lại. Chuột đi chỗ khác thì mèo lộn xong rồi mới chạy theo |
+| Lộn nhào | Con lăn chuột, từ nấc đầu tiên. Lộn một vòng về phía trước theo hướng mèo đang nhìn, tại chỗ nếu chuột đứng yên, mất 1,15 giây kể cả lúc đứng lại. Xong cú này mới tới cú sau; còn cuộn thì lộn tiếp, nấc cuộn thừa không dồn lại. Chuột di chuyển thì mèo vừa lộn vừa bám theo như lúc chạy thường, và lộn theo hướng chuột đi |
 | Chóng mặt | Lắc chuột nhanh: 5 lần đổi hướng trong 1 giây |
 | Kêu meo, tim | Chuột phải |
 | Gừ gừ, tim | Chuột giữa, hoặc rê chậm về phía trán mèo khoảng 15 px trong 0,15 giây. Lướt nhanh qua thì không tính |

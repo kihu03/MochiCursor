@@ -211,3 +211,40 @@ fn nothing_covers_the_dot_that_holds_mochi_by_the_scruff() {
     }
     assert!(bad.is_empty(), "{} frames: {bad:?}", bad.len());
 }
+
+#[test]
+fn somersaults_on_the_run_stay_clear_of_the_dot() {
+    let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
+    let side = (2. * SPAN * 48.) as usize;
+    let mut image = vec![0; 4 * side * side];
+    let mut bad = Vec::new();
+    for i in 0..8 {
+        for speed in [120., 500., 1100.] {
+            let mut dot = Vec2::new(0., 520.);
+            let mut cat = Cat::new(dot);
+            cat.layout(48., 14., [-4000., -4000., 4000., 4000.]);
+            for _ in 0..60 {
+                cat.advance(1. / 60.);
+            }
+            for k in 0..150 {
+                if k % 6 == 0 {
+                    cat.wheel(-1.);
+                }
+                // There, a stop, and straight back.
+                let way = [1., 0., -1.][k / 50];
+                dot += Vec2::from_angle(i as f32 * 0.785) * way * speed / 60.;
+                cat.point(dot);
+                cat.advance(1. / 60.);
+                if !cat.touched() && touching(&mut gpu, &mut image, &cat, dot) {
+                    bad.push(format!("way {i} at {speed} frame {k}"));
+                }
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} frames: {:?}",
+        bad.len(),
+        &bad[..bad.len().min(12)]
+    );
+}

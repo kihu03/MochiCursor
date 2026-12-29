@@ -90,8 +90,6 @@ pub(super) struct Tricks {
     shakes: Vec<f32>,
     wheel: f32,
     notches: f32,
-    /// Where the ball turns.
-    spot: Vec2,
     fall: f32,
     /// How far Mochi still is from hanging right under the dot.
     slip: Vec2,
@@ -313,11 +311,10 @@ impl Cat {
     }
     /// Curl up and tumble on the spot, head first the way Mochi is facing.
     fn roll(&mut self) {
-        self.tricks.spot = self.clearing();
         self.tricks.wheel = 0.;
         self.start(Act::Roll);
     }
-    /// The nearest place with room for the ball, off the dot.
+    /// The nearest place next to the dot with room for the ball.
     fn clearing(&self) -> Vec2 {
         let px = self.frame.pixels;
         let middle = self.frame.pose.project(Vec3::Y * BALL) * px;
@@ -328,11 +325,17 @@ impl Cat {
             p.min(Vec2::new(right, bottom) - round)
                 .max(Vec2::new(left, top) + round)
         };
-        // Just clear of the dot, all the way round.
+        // Right next to the dot, clear of it all the way round.
         let away = from - self.dot;
         let room = ROUND * px + self.radius;
-        let clear = |way: Vec2| self.dot + way * away.length().max(room);
-        let first = away.normalize_or(-Vec2::Y);
+        let clear = |way: Vec2| self.dot + way * room;
+        let mut first = away.normalize_or(-Vec2::Y);
+        // Rather than being pushed along in front of the dot, get behind it.
+        let going = self.tricks.velocity;
+        if going.length() > 2.4 * px && first.dot(going.normalize()) > 0. {
+            let side = if going.perp_dot(first) < 0. { -1. } else { 1. };
+            first = Vec2::from_angle(side).rotate(first);
+        }
         let spot = [0., 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, PI]
             .map(|turn| clear(Vec2::from_angle(turn).rotate(first)))
             .into_iter()
@@ -473,15 +476,18 @@ impl Cat {
         let px = self.frame.pixels;
         let (yaw, origin) = match act {
             Act::Roll => {
-                // A dot that comes too close pushes the ball along. Mochi
-                // always finishes before it runs after the dot again.
-                let middle = self.frame.pose.project(Vec3::Y * BALL) * px;
-                if (self.tricks.spot + middle).distance(self.dot) < ROUND * px {
-                    self.tricks.spot = self.clearing();
-                }
                 self.frame.pose.spin = TAU * smooth(0.1, 0.78, t);
-                let next = last + (self.tricks.spot - last) * (1. - (-12. * dt).exp());
-                (self.frame.pose.yaw, next)
+                // It goes on following the dot, as fast as on its feet.
+                let way = self.clearing() - last;
+                let next = last + way * (1. - (-PURSUIT * dt).exp());
+                let next = self.place(self.around(last, next, dt), self.tricks.touch);
+                let going = self.tricks.velocity;
+                let yaw = if going.length() > 2.4 * px {
+                    going.x.atan2(going.y)
+                } else {
+                    self.frame.pose.yaw
+                };
+                (yaw, next)
             }
             Act::Hang => {
                 self.tricks.slip *= (-20. * dt).exp();
@@ -506,6 +512,10 @@ impl Cat {
         };
         s.walk = damp(s.walk, pace, 19., dt);
         s.phase = (s.phase + dt * 20. * s.walk) % TAU;
+        if act == Act::Roll {
+            // Clear of the dot in the new pose as well.
+            self.frame.origin = self.place(origin, self.tricks.touch);
+        }
         self.idle = 0.;
         self.trail = self.frame.origin;
         true

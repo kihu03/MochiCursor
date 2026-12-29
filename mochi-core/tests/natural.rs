@@ -276,7 +276,7 @@ fn every_somersault_is_finished_before_the_next_one_starts() {
             assert!(last.unwrap() < 6.3, "{hz} Hz, {gap}: still going");
             assert!(s.step < 8., "{hz} Hz, {gap}: rolls away");
         }
-        // The hand leaves: finish the somersault, then follow.
+        // The hand leaves: finish the somersault on the way.
         let mut s = Scene::new(hz);
         s.cat.wheel(-1.);
         s.rest(0.2);
@@ -372,5 +372,51 @@ fn a_new_work_area_moves_mochi_without_a_jump() {
         assert!(s.step < 45., "{} px at once", s.step);
         let x = s.cat.frame().origin.x;
         assert!(x > to[0] && x < to[2], "{x} is not on the new screen");
+    }
+}
+
+#[test]
+fn mochi_keeps_up_with_the_hand_while_it_somersaults() {
+    for hz in [30., 60., 144.] {
+        for speed in [150., 500., 1100.] {
+            for i in 0..8 {
+                // The same way with and without scrolling.
+                let run = |scroll: bool| {
+                    let mut s = Scene::new(hz);
+                    s.cat.layout(48., 14., [-4000., -4000., 5000., 5000.]);
+                    s.rest(1.);
+                    let (mut far, mut turns, mut before) = (0f32, 0, 0.);
+                    for k in 0..(3. * hz) as usize {
+                        if scroll && k % (hz / 10.) as usize == 0 {
+                            s.cat.wheel(-1.);
+                        }
+                        s.dot += way(i) * speed / hz;
+                        s.frame();
+                        far = far.max(s.gap());
+                        let f = s.cat.frame().pose;
+                        turns += (before > 5. && f.spin < 1.) as i32;
+                        before = f.spin;
+                        // Head over heels the way it goes.
+                        if scroll && speed > 200. && k as f32 > hz && f.spin > 1. {
+                            let ahead = Vec2::new(f.yaw.sin(), f.yaw.cos()).dot(way(i));
+                            assert!(ahead > 0.7, "{hz} Hz, {speed}, {i}: faces {ahead}");
+                        }
+                    }
+                    assert_eq!(s.touched, 0);
+                    (far, turns, s.step)
+                };
+                let (plain, _, stride) = run(false);
+                let (far, turns, step) = run(true);
+                assert!(turns >= 2, "{hz} Hz, {speed}, {i}: {turns} turns");
+                assert!(
+                    far < plain + 45.,
+                    "{hz} Hz, {speed}, {i}: {far}, else {plain}"
+                );
+                assert!(
+                    step < stride + 800. / hz,
+                    "{hz} Hz, {speed}, {i}: {step}, else {stride}"
+                );
+            }
+        }
     }
 }
