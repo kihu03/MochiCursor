@@ -109,7 +109,7 @@ fn moving_the_dot_during_a_roll_never_makes_mochi_leap() {
         for y in (380..=550).step_by(17) {
             for wait in [0.1, 0.17, 0.4] {
                 let mut s = Scene::new(60.);
-                s.cat.wheel(-1.);
+                s.cat.wheel(-5.);
                 s.rest(wait);
                 s.go(Vec2::new(x as f32, y as f32), 0.33, false);
                 s.reset();
@@ -120,7 +120,7 @@ fn moving_the_dot_during_a_roll_never_makes_mochi_leap() {
     }
     // Gone far away: Mochi gets going before it gets fast.
     let mut s = Scene::new(60.);
-    s.cat.wheel(-1.);
+    s.cat.wheel(-5.);
     s.rest(0.25);
     s.go(Vec2::new(1600., 350.), 0.25, false);
     let mut last = 0.;
@@ -155,10 +155,10 @@ fn mochi_catches_up_after_a_trick_that_held_it_back() {
 }
 
 #[test]
-fn one_notch_rolls_mochi_even_after_a_long_frame() {
+fn a_quick_flick_of_the_wheel_rolls_mochi_even_after_a_long_frame() {
     for ms in [16., 45., 66., 90.] {
         let mut s = Scene::new(60.);
-        s.cat.wheel(-1.);
+        s.cat.wheel(-5.);
         s.cat.advance(ms / 1000.);
         assert_eq!(s.cat.act(), Some(Act::Roll), "{ms} ms");
     }
@@ -203,19 +203,87 @@ fn a_tap_keeps_its_paw_and_a_cancelled_one_leaves_nothing_behind() {
 }
 
 #[test]
-fn a_drag_grabs_mochi_even_while_it_taps_or_lands() {
-    let mut s = Scene::new(60.);
-    s.cat.click(s.dot);
-    s.cat.hold(true);
-    s.go(s.dot + Vec2::X * 180., 0.2, false);
-    assert_eq!(s.cat.act(), Some(Act::Hang));
-    // Pressed far away: it pounces first, and grabs the dot as it lands.
-    let mut s = Scene::new(60.);
-    s.dot += Vec2::X * 260.;
-    s.cat.click(s.dot);
-    s.cat.hold(true);
-    s.rest(0.6);
-    assert_eq!(s.cat.act(), Some(Act::Hang));
+fn only_a_press_held_next_to_mochi_and_then_dragged_picks_it_up() {
+    for hz in [30., 60., 144.] {
+        // Held still, then dragged, even while it still taps.
+        let mut s = Scene::new(hz);
+        s.cat.click(s.dot);
+        s.cat.hold(true);
+        s.rest(0.4);
+        assert!(
+            !s.seen.contains(&Some(Act::Hang)),
+            "{hz} Hz: grabbed too soon"
+        );
+        s.go(s.dot + Vec2::X * 180., 0.2, false);
+        assert_eq!(s.cat.act(), Some(Act::Hang), "{hz} Hz");
+        for i in 0..8 {
+            // Selecting text or moving a window: off at once, and slowly later.
+            for seconds in [0.2, 0.6, 1.2] {
+                let mut s = Scene::new(hz);
+                s.cat.click(s.dot);
+                s.cat.hold(true);
+                s.go(s.dot + way(i) * 200., seconds, true);
+                s.rest(1.);
+                s.go(s.dot + way(i) * 60., 0.5, true);
+                assert!(!s.seen.contains(&Some(Act::Hang)), "{hz} Hz, {i}");
+            }
+            // Pressed far away from Mochi.
+            let mut s = Scene::new(hz);
+            s.dot += way(i) * 260.;
+            s.cat.click(s.dot);
+            s.cat.hold(true);
+            s.rest(1.);
+            s.go(s.dot + way(i) * 60., 0.3, false);
+            assert!(!s.seen.contains(&Some(Act::Hang)), "{hz} Hz, far {i}");
+        }
+    }
+}
+
+#[test]
+fn reading_with_the_wheel_only_twitches_an_ear() {
+    for hz in [30., 60., 144.] {
+        // Notches in a burst, seconds between them, and between bursts.
+        for (burst, gap, pause) in [(1, 0., 0.6), (3, 0.07, 0.6), (4, 0.14, 0.4), (12, 0.2, 0.2)] {
+            let mut s = Scene::new(hz);
+            let (mut ear, mut last) = (0f32, 0f32);
+            for _ in 0..8 {
+                for _ in 0..burst {
+                    s.cat.wheel(-1.);
+                    for _ in 0..((gap * hz) as usize).max(1) {
+                        s.frame();
+                        let now = s.cat.frame().pose.ear;
+                        ear = ear.max(now);
+                        assert!(
+                            (now - last).abs() < 9. / hz + 0.1,
+                            "{hz} Hz: ear {last} to {now}"
+                        );
+                        last = now;
+                    }
+                }
+                for _ in 0..(pause * hz) as usize {
+                    s.frame();
+                    ear = ear.max(s.cat.frame().pose.ear);
+                    last = s.cat.frame().pose.ear;
+                }
+            }
+            assert!(
+                !s.seen.contains(&Some(Act::Roll)),
+                "{hz} Hz, bursts of {burst}"
+            );
+            assert!(
+                (0.4..0.7).contains(&ear),
+                "{hz} Hz, bursts of {burst}: ear {ear}"
+            );
+            assert!(s.step < 8., "walks away while reading");
+        }
+        // Racing through a long page.
+        let mut s = Scene::new(hz);
+        for _ in 0..8 {
+            s.cat.wheel(-1.);
+            s.rest(0.045);
+        }
+        assert_eq!(s.cat.act(), Some(Act::Roll), "{hz} Hz");
+    }
 }
 
 #[test]

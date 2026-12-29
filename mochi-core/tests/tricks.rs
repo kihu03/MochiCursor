@@ -60,7 +60,10 @@ fn holding_the_button_makes_mochi_hang_from_the_dot_and_drop() {
     cat.sounds();
     cat.click(dot);
     cat.hold(true);
-    tick(&mut cat, 1.1);
+    tick(&mut cat, 0.5);
+    assert_ne!(cat.act(), Some(Act::Hang));
+    drag(&mut cat, &mut dot, Vec2::new(912., 400.), 120., |_, _| {});
+    tick(&mut cat, 1.);
     assert_eq!(cat.act(), Some(Act::Hang));
     assert_eq!(cat.sounds(), [Sound::Pop]);
     let mut swing: f32 = 0.;
@@ -213,7 +216,7 @@ fn the_wheel_rolls_mochi_out_and_back_away_from_the_dot() {
         drag(&mut cat, &mut dot, Vec2::new(x, 500.), 1500., |_, _| {});
         tick(&mut cat, 1.);
         let start = cat.frame().origin;
-        cat.wheel(-1.);
+        cat.wheel(-5.);
         cat.advance(DT);
         assert_eq!(cat.act(), Some(Act::Roll), "{x}");
         let (mut far, mut spin, mut last) = (0f32, 0f32, start);
@@ -273,7 +276,7 @@ fn any_mix_of_input_stays_smooth_finite_and_on_the_screen() {
             2 => cat.meow(),
             3 => cat.purr(),
             4 => cat.dance(),
-            5 | 6 => cat.wheel(random() * 4. - 2.),
+            5 | 6 => cat.wheel(random() * 16. - 8.),
             _ => {}
         }
         let speed = 40. + random() * random() * 4000.;

@@ -7,12 +7,13 @@ Trạng thái: đã duyệt (Kihu, 2026-12-29): "hãy làm luôn các, nới l�
 |---|---|
 | Vươn vai, ngáp | Chuột nhích khi mèo đang ngủ; thỉnh thoảng trước khi nằm |
 | Giật mình | Bấm khi mèo đang ngủ |
-| Cuộn tròn lăn | Con lăn chuột. Lăn ra xa đốm một vòng rồi lăn về, nghỉ 1 giây giữa hai lần. Đốm đi quá một thân mèo hoặc chắn đường thì mèo thôi lăn và đi theo |
+| Giật một tai | Lăn con lăn từng nấc. Cách nhau ít nhất 1,2 giây |
+| Cuộn tròn lăn | Cuộn nhanh, khoảng 5 nấc trở lên trong 0,3 giây. Lăn ra xa đốm một vòng rồi lăn về, nghỉ 3 giây giữa hai lần. Đốm đi quá một thân mèo hoặc chắn đường thì mèo thôi lăn và đi theo |
 | Chóng mặt | Lắc chuột nhanh: 5 lần đổi hướng trong 1 giây |
 | Kêu meo, tim | Chuột phải |
 | Gừ gừ, tim | Chuột giữa, hoặc rê chậm về phía trán mèo khoảng 15 px trong 0,15 giây. Lướt nhanh qua thì không tính |
 | Nhún nhảy, nốt nhạc | Phím âm lượng |
-| Đu theo con trỏ | Giữ chuột trái 0,3 giây, hoặc kéo quá 28 px. Thả ra thì mèo rơi xuống. Kéo ngắt được cú khều; đang vồ thì bám ngay khi chân chạm đất. Sát mép bên thì thân nghiêng vào trong, sát đáy thì mèo đứng xuống cạnh đốm |
+| Đu theo con trỏ | Bấm chuột trái cạnh mèo, giữ yên 0,3 giây rồi kéo. Kéo ngay hoặc bấm ở xa thì mèo chỉ đi theo. Thả ra thì mèo rơi xuống. Kéo ngắt được cú khều. Sát mép bên thì thân nghiêng vào trong, sát đáy thì mèo đứng xuống cạnh đốm |
 
 - Đốm chỉ được chạm mèo khi mèo đang được vuốt, đang đu, đang chóng mặt, hoặc phải lăn ngang qua đốm. Xong việc thì mèo tự lùi ra một cách mượt mà, rồi luật cũ có hiệu lực lại. `Cat::touched()` cho biết lúc nào được phép.
 - Trò nhẹ (vươn vai, meo, gừ gừ, nhún nhảy) nhường chỗ cho mọi việc khác. Trò còn lại chạy cho xong.
@@ -27,5 +28,5 @@ Trạng thái: đã duyệt (Kihu, 2026-12-29): "hãy làm luôn các, nới l�
 - Hai màn hình kề nhau: mèo được đứng vắt qua đường nối, trừ khi có thanh tác vụ hoặc khoảng trống ở giữa.
 
 ## Hệ quả
-- Kéo để bôi đen chữ hay kéo cửa sổ cũng làm mèo đu theo.
+- Kéo để bôi đen chữ, kéo cửa sổ và cuộn trang để đọc không làm mèo đu hay lăn (Kihu chọn, 2026-12-29).
 - Âm thanh phát lần lượt: tiếng mới cắt tiếng cũ.

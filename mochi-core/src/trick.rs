@@ -6,9 +6,17 @@ use super::*;
 const GENTLE: f32 = 2.4;
 /// Seconds and distance of slow movement at its forehead that make a stroke.
 const STROKE: (f32, f32) = (0.15, 0.3);
-/// Holding the button this long, or dragging this far at 100% scaling, is a grab.
+/// A press within so many units of Mochi, held this long, picks it up once it
+/// is dragged this far at 100% scaling. Dragging earlier is ordinary work.
+const REACH: f32 = 2.2;
 const HOLD: f32 = 0.3;
-const DRAG: f32 = 28.;
+const DRAG: f32 = 8.;
+/// Notches of the wheel that make a flick, and how fast they are forgotten.
+const FLICK: f32 = 4.;
+const FORGET: f32 = 3.;
+/// Least time between two rolls and between two twitches of the ear.
+const RESPITE: f32 = 3.;
+const TWITCH: f32 = 1.2;
 /// Speed at 100% scaling and number of reversals that count as shaking.
 const SHAKE: f32 = 800.;
 const REVERSALS: usize = 5;
@@ -56,6 +64,13 @@ impl Act {
     }
 }
 
+struct Press {
+    from: Vec2,
+    since: f32,
+    /// It may still become a grab.
+    grab: bool,
+}
+
 /// Everything the tricks remember between frames.
 #[derive(Default)]
 pub(super) struct Tricks {
@@ -64,7 +79,7 @@ pub(super) struct Tricks {
     pub touch: bool,
     pub petting: bool,
     pub sounds: Vec<Sound>,
-    held: Option<(Vec2, f32)>,
+    held: Option<Press>,
     /// Seconds the dot has not moved, and Mochi has not walked.
     still: f32,
     calm: f32,
@@ -78,6 +93,8 @@ pub(super) struct Tricks {
     wheel: f32,
     notches: f32,
     tired: f32,
+    /// Seconds until the ear may twitch again.
+    ear: f32,
     /// Where a roll started and its direction.
     start: Vec2,
     side: f32,
@@ -105,17 +122,23 @@ impl Cat {
             || self.frame.pose.tap.is_some()
             || self.tricks.now.is_some()
             || self.tricks.touch
+            || self.tricks.ear > TWITCH - 0.5
     }
     /// Sounds started since the last call.
     pub fn sounds(&mut self) -> Vec<Sound> {
         std::mem::take(&mut self.tricks.sounds)
     }
-    /// Whether the primary button is down. Holding or dragging picks Mochi up.
+    /// Whether the primary button is down. Holding, then dragging picks Mochi up.
     pub fn hold(&mut self, down: bool) {
         if !down {
             self.tricks.held = None;
         } else if self.tricks.held.is_none() {
-            self.tricks.held = Some((self.dot, 0.));
+            let near = self.frame.origin.distance(self.dot) < REACH * self.frame.pixels;
+            self.tricks.held = Some(Press {
+                from: self.dot,
+                since: 0.,
+                grab: near,
+            });
         }
     }
     /// Turn of the wheel in notches, positive away from the hand.
@@ -139,6 +162,11 @@ impl Cat {
         } else if self.free() {
             self.start(Act::Dance);
         }
+    }
+    /// Twist of the ear that heard the wheel: two quick flicks.
+    pub(super) fn twitch(&self) -> f32 {
+        let t = TWITCH - self.tricks.ear;
+        0.62 * pulse(0., 0.09, 0.24, t) + 0.5 * pulse(0.2, 0.3, 0.48, t)
     }
     pub(super) fn free(&self) -> bool {
         self.act().is_none_or(Act::light)
@@ -175,6 +203,7 @@ impl Cat {
         let t = &mut self.tricks;
         t.still += dt;
         t.tired -= dt;
+        t.ear = (t.ear - dt).max(0.);
         if dt > 0. {
             t.velocity += (step / dt - t.velocity) * (1. - (-30. * dt).exp());
         }
@@ -212,13 +241,19 @@ impl Cat {
         self.stroke(dt, step);
         let ready = self.free() && self.strike.is_none() && self.frame.pose.tap.is_none();
         let fresh = std::mem::take(&mut self.tricks.notches);
-        self.tricks.wheel = self.tricks.wheel * (-5. * dt).exp() + fresh;
-        if ready && self.tricks.wheel.abs() > 0.8 && self.tricks.tired <= 0. {
+        let t = &mut self.tricks;
+        t.wheel = t.wheel * (-FORGET * dt).exp() + fresh;
+        if fresh != 0. && t.ear <= 0. {
+            t.ear = TWITCH;
+        }
+        if ready && t.wheel.abs() > FLICK && t.tired <= 0. {
             self.roll();
         }
-        if let Some((from, since)) = &mut self.tricks.held {
-            *since += dt;
-            let grabbed = *since > HOLD || from.distance(self.dot) > DRAG * scale;
+        if let Some(press) = &mut self.tricks.held {
+            let dragged = press.from.distance(self.dot) > DRAG * scale;
+            press.grab &= !dragged || press.since >= HOLD;
+            press.since += dt;
+            let grabbed = press.grab && dragged;
             // A leap is finished first, up to where the paws come down.
             let landed = self.strike.is_none() || self.frame.pose.jump > Some(0.56);
             let able = self.free() && landed || self.act() == Some(Act::Drop);
@@ -314,7 +349,7 @@ impl Cat {
         self.tricks.side = side;
         self.tricks.seen = self.dot;
         self.tricks.wheel = 0.;
-        self.tricks.tired = Act::Roll.seconds() + 1.;
+        self.tricks.tired = Act::Roll.seconds() + RESPITE;
         self.start(Act::Roll);
     }
     /// Where Mochi must be for its front paws to hold the dot.

@@ -740,8 +740,11 @@ impl Cat {
         s.gaze = damp(s.gaze, -y * 0.68, 9., dt);
         s.tilt = 0.068 * (1.77 * t).sin() * (1. - s.walk) * (1. - s.sleep);
         let k = t % 5.23 - 1.6;
-        s.ear = 0.39 * pulse(0., 0.086, 0.27, k) - 0.163 * pulse(0.14, 0.28, 0.46, k)
+        let twitch = self.twitch();
+        let s = &mut self.frame.pose;
+        let ear = 0.39 * pulse(0., 0.086, 0.27, k) - 0.163 * pulse(0.14, 0.28, 0.46, k)
             + 0.129 * pulse(0.32, 0.44, 0.57, k);
+        s.ear = if twitch > 0. { twitch.max(ear) } else { ear };
         s.blink = pulse(-0.082, 0., 0.123, t % 3.61 - 2.4);
         let next = self.around(last, self.frame.origin, dt);
         self.frame.origin = self.place(next, touch);
