@@ -24,9 +24,10 @@ const REVERSALS: usize = 5;
 const ROUND: f32 = 1.16;
 const TURNS: f32 = 2.;
 const FALL: f32 = 0.35;
-/// Height Mochi needs below and above the dot to hang at all, and to hang fully.
-const BELOW: (f32, f32) = (0.6, 1.35);
-const ABOVE: (f32, f32) = (0.7, 1.35);
+/// Room Mochi needs around the dot to hang at all, and to hang fully.
+const BELOW: (f32, f32) = (1.5, 2.3);
+const ABOVE: (f32, f32) = (0.05, 0.35);
+const BESIDE: (f32, f32) = (0.6, 0.95);
 /// Getting up from a dizzy spell takes from here to the end.
 const UP: f32 = 2.05;
 
@@ -97,9 +98,8 @@ pub(super) struct Tricks {
     tired: f32,
     /// Seconds until the ear may twitch again.
     ear: f32,
-    /// Where the ball turns, and how many times it has.
+    /// Where the ball turns.
     spot: Vec2,
-    rolls: u32,
     seen: Vec2,
     fall: f32,
     /// How far Mochi still is from hanging right under the dot.
@@ -330,7 +330,7 @@ impl Cat {
             t.woo = (0., 0., 0.);
         }
     }
-    /// Curl up and tumble on the spot, another way every time.
+    /// Curl up and tumble on the spot, head first the way Mochi is facing.
     fn roll(&mut self) {
         let px = self.frame.pixels;
         let middle = self.frame.pose.project(Vec3::Y * BALL) * px;
@@ -352,28 +352,28 @@ impl Cat {
             .find(|&p| fit(p) == p)
             .unwrap_or(fit(clear(first)));
         self.tricks.spot = spot - middle;
-        // Eight ways in an order that never looks like a pattern of two.
-        const WAYS: [f32; 8] = [0., 3., 6., 1., 4., 7., 2., 5.];
-        self.frame.pose.tumble = WAYS[self.tricks.rolls as usize % 8] * PI * 0.25;
-        self.tricks.rolls += 1;
         self.tricks.seen = self.dot;
         self.tricks.wheel = 0.;
         self.tricks.tired = Act::Roll.seconds() + RESPITE;
         self.start(Act::Roll);
     }
-    /// Where Mochi must be for its front paws to hold the dot.
+    /// Where Mochi must be for the dot to hold its scruff. The dot keeps its
+    /// size whatever Mochi's is, and stays just clear of the fur.
     fn under(&self) -> Vec2 {
-        let pose = Pose {
-            grab: Vec2::ZERO,
-            ..self.frame.pose
-        };
-        self.dot - pose.project(Rig::new(pose).grip()) * self.frame.pixels
+        let f = self.frame;
+        let rig = Rig::new(f.pose);
+        let scruff = f.project(rig.scruff());
+        let up = (scruff - f.project(rig.head.center)).normalize_or(-Vec2::Y);
+        self.dot - up * 0.5 * self.radius - scruff + f.origin
     }
-    /// 1 with enough height to hang, 0 where Mochi has to stand on the floor.
-    fn height(&self) -> f32 {
-        let below = (self.area[3] - self.dot.y) / self.frame.pixels;
-        let above = (self.dot.y - self.area[1]) / self.frame.pixels;
-        smooth(BELOW.0, BELOW.1, below) * smooth(ABOVE.0, ABOVE.1, above)
+    /// 1 with enough room to hang, 0 where Mochi has to stand next to the dot.
+    fn room(&self) -> f32 {
+        let [left, top, right, bottom] = self.area;
+        let px = self.frame.pixels;
+        let side = (self.dot.x - left).min(right - self.dot.x) / px;
+        smooth(BELOW.0, BELOW.1, (bottom - self.dot.y) / px)
+            * smooth(ABOVE.0, ABOVE.1, (self.dot.y - top) / px)
+            * smooth(BESIDE.0, BESIDE.1, side)
     }
     /// Play the trick: every pose channel eases in and out by itself.
     pub(super) fn play(&mut self, dt: f32) {
@@ -396,7 +396,7 @@ impl Cat {
             let j = j + dt * POUNCE;
             self.frame.pose.jump = (j < 0.94).then_some(j);
         }
-        let height = self.height();
+        let room = self.room();
         // Stay curled up until it is the right way up again.
         let spin = self.frame.pose.spin;
         let tumbling = f32::from((spin - (spin / TAU).round() * TAU).abs() > 0.7);
@@ -409,7 +409,7 @@ impl Cat {
             is(Act::Stretch, 0., 1.05),
             is(Act::Roll, 0., 1.15).max(tumbling),
             is(Act::Dizzy, 0.5, UP),
-            is(Act::Hang, 0., END) * height,
+            is(Act::Hang, 0., END) * room,
             is(Act::Dance, 0., 1.2),
             is(Act::Purr, 0., 1.7) + is(Act::Dance, 0., 1.2) + is(Act::Roll, 0., 1.15),
             is(Act::Dizzy, 0., 2.3),
@@ -503,19 +503,11 @@ impl Cat {
             }
             Act::Hang => {
                 self.tricks.slip *= (-20. * dt).exp();
-                // Find the place with the arms at rest, or their reach would
-                // push the body further away every frame.
-                self.frame.pose.grab = Vec2::ZERO;
                 let hold = self.under() + self.tricks.slip;
-                // Too low to hang: stand next to the dot instead.
+                // No room to hang: stand next to the dot instead.
                 let walk = last + (self.stand(last) - last) * (1. - (-PURSUIT * dt).exp());
-                let next = self.place(walk.lerp(hold, self.height()), true);
-                // At the side of the screen it turns to hold the dot in front.
-                let [left, _, right, _] = self.area;
-                let need = |room: f32| ((1.1 - room / px) / 0.7).clamp(0., 1.);
-                let side = need(right - self.dot.x) - need(self.dot.x - left);
-                let sway = 0.2 * self.tricks.swinging.signum() * (1. - side.abs());
-                (1.25 * side + sway, next)
+                let next = self.place(walk.lerp(hold, self.room()), true);
+                (0.2 * self.tricks.swinging.signum(), next)
             }
             _ => return false,
         };
@@ -532,11 +524,6 @@ impl Cat {
         };
         s.walk = damp(s.walk, pace, 19., dt);
         s.phase = (s.phase + dt * 20. * s.walk) % TAU;
-        if act == Act::Hang && s.hang > 0.3 {
-            // Whatever keeps the body away, the arms make up for it.
-            let miss = (self.under() - origin) / (px * self.frame.pose.hang);
-            self.frame.pose.grab = miss.clamp_length_max(0.72);
-        }
         self.idle = 0.;
         self.trail = self.frame.origin;
         true

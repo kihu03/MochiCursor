@@ -56,7 +56,6 @@ fn no_pose_reaches_the_edge_of_the_overlay() {
                     Pose {
                         curl: 1.,
                         spin: a,
-                        tumble: 5. * a,
                         ..b
                     },
                 ),

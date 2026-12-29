@@ -373,28 +373,3 @@ fn a_new_work_area_moves_mochi_without_a_jump() {
         assert!(x > to[0] && x < to[2], "{x} is not on the new screen");
     }
 }
-
-#[test]
-fn mochi_hugs_the_dot_with_short_arms_below_its_face() {
-    for x in [2., 1000., 1917.] {
-        let mut s = Scene::new(60.);
-        s.cat.click(s.dot);
-        s.cat.hold(true);
-        s.rest(0.4);
-        s.go(Vec2::new(x, 500.), 0.8, true);
-        s.rest(1.);
-        assert_eq!(s.cat.act(), Some(Act::Hang));
-        let f = s.cat.frame();
-        let rig = Rig::new(f.pose);
-        for (i, paw) in s.paws().into_iter().enumerate() {
-            assert!(paw.distance(s.dot) < 18., "{x}: paw {i} lost the dot");
-            assert!(
-                paw.y > f.project(rig.nose.center).y,
-                "{x}: paw over the face"
-            );
-            // From the shoulder to the elbow and on to the paw.
-            let arm = rig.legs[i].center.distance(rig.legs[i + 4].center);
-            assert!(arm < 0.62, "{x}: arm {i} is {arm} long");
-        }
-    }
-}

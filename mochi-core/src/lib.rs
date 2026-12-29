@@ -57,8 +57,6 @@ pub struct Pose {
     pub paw: f32,
     /// From a trot at 0 to a bounding run at 1.
     pub run: f32,
-    /// How far off their usual place the paws hold on, as seen on the screen.
-    pub grab: Vec2,
     pub tilt: f32,
     pub ear: f32,
     pub blink: f32,
@@ -84,8 +82,6 @@ pub struct Pose {
     pub hop: f32,
     /// Angles of the tumbling ball, the hanging body and a stagger.
     pub spin: f32,
-    /// Which way the ball tumbles, from straight ahead.
-    pub tumble: f32,
     pub swing: f32,
     pub sway: f32,
     /// Seconds since Mochi started to purr, meow or dance.

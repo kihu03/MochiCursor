@@ -39,8 +39,8 @@ pub struct Style {
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Scene {
     camera: [[f32; 4]; 4],
-    pieces: [[[f32; 4]; 4]; 16],
-    meta: [[f32; 4]; 16],
+    pieces: [[[f32; 4]; 4]; 14],
+    meta: [[f32; 4]; 14],
     block: [[f32; 4]; 10],
     colors: [[f32; 4]; 4],
     face: [f32; 4],
@@ -87,12 +87,9 @@ impl Scene {
         part(3, r.ears[1], 5., 1., 0.);
         part(4, r.nose, 6., 0., 0.);
         for i in 0..4 {
-            let upper = if i < 2 { pose.hang } else { 0. };
-            part(5 + i, r.legs[i], 2., 0., upper);
+            part(5 + i, r.legs[i], 2., 0., 0.);
             part(9 + i, r.paws[i], 3., 0., if i < 2 { r.reach } else { 0. });
         }
-        part(14, r.legs[4], 2., 0., 0.);
-        part(15, r.legs[5], 2., 0., 0.);
         s.pieces[13] = Mat4::IDENTITY.to_cols_array_2d();
         s.meta[13][0] = 4.;
         let mut shadow = |i: usize, center: Vec3, obstacle: f32, radius: f32, strength: f32| {

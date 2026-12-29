@@ -92,7 +92,7 @@ vec3 earPaint(){
 }
 vec3 pawPaint(){
  vec3 c=coat==2?milk:base;
- if(tabby())c=mix(c,milk,part==2?smoothstep(.032,.342,-q.y-1.2*pad+.04*sin(6.*q.x)):1.);
+ if(tabby())c=mix(c,milk,part==2?smoothstep(.032,.342,-q.y+.04*sin(6.*q.x)):1.);
  if(part==3){
   vec2 p=q.xz;
   float b=disc(p-vec2(0.,-.18),vec2(.41,.32));

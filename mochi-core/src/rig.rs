@@ -37,8 +37,7 @@ pub struct Rig {
     pub nose: Part,
     pub ears: [Part; 2],
     pub paws: [Part; 4],
-    /// The last two are the forearms; an upper arm ends at the elbow.
-    pub legs: [Part; 6],
+    pub legs: [Part; 4],
     pub knots: [Vec3; 7],
     pub tail_width: f32,
     pub face: Vec4,
@@ -67,6 +66,8 @@ pub struct Mark {
 }
 /// Height of the middle of the curled up ball.
 pub(super) const BALL: f32 = 0.7;
+/// In half sizes of the head.
+const SCRUFF: Vec3 = vec3(0., 1.02, -0.06);
 /// Radians per second of a dance; a hop on every half turn.
 const BEAT: f32 = 10.;
 /// Half the length of a step.
@@ -243,11 +244,6 @@ impl Rig {
                 );
             Part::new(at, axis, vec3(k, 1., 1.))
         });
-        // What the arms add, before the whole cat swings around the viewer's axis.
-        let facing = Mat3::from_rotation_y(-yaw) * Vec3::Z;
-        let pull = Mat3::from_axis_angle(facing, -s.swing)
-            * s.view().transpose()
-            * vec3(s.grab.x, -s.grab.y, 0.);
         let paws: [Part; 4] = std::array::from_fn(|i| {
             let k = if i % 2 == 1 { 1. } else { -1. };
             let front = i < 2;
@@ -298,7 +294,7 @@ impl Rig {
             at.y += 0.24 * s.dance * step.max(0.) * f32::from(front);
             let still = 1. - s.dance * 0.3;
             at.x *= still;
-            // Tucked in, reaching out, sprawling, and holding on.
+            // Tucked in, reaching out, sprawling, and dangling.
             at = at
                 .lerp(
                     if front {
@@ -326,13 +322,12 @@ impl Rig {
                 )
                 .lerp(
                     if front {
-                        vec3(k * 0.24, 0.78, 0.98) + pull
+                        vec3(k * 0.25, 0.5 + 0.02 * (t * 3. + k).sin(), 0.7)
                     } else {
-                        vec3(k * 0.25, -0.2 + 0.06 * (t * 5. + k).sin(), 0.2)
+                        vec3(k * 0.26, -0.26 + 0.03 * (t * 3. - k).sin(), 0.26)
                     },
                     hang,
                 );
-            // On the way up or down the paws go around the head.
             let tapping = if front && k == paw { dab } else { 0. };
             let push = if front { reach.max(tapping) } else { 0. };
             let toe = mix(
@@ -342,7 +337,7 @@ impl Rig {
             );
             let m = rot(
                 k * 0.099 * (1. - push),
-                mix(-0.09 - 0.34 * lift, toe, push) + hang * if front { -0.7 } else { 0.55 },
+                mix(-0.09 - 0.34 * lift, toe, push) + hang * if front { 0.75 } else { 0.7 },
                 -k * push * 0.04,
             );
             Part::new(
@@ -355,33 +350,16 @@ impl Rig {
                 ),
             )
         });
-        let bend = smooth(0., 0.35, hang);
         let legs = std::array::from_fn(|i| {
-            let (forearm, i) = if i < 4 { (false, i) } else { (true, i - 4) };
             let k = if i % 2 == 1 { 1. } else { -1. };
-            let front = i < 2;
-            let wide = if front { 0.1 * hang } else { 0. };
-            let hip = center
-                + body_rot
-                    * vec3(
-                        k * (0.309 + wide),
-                        -0.053,
-                        if front { 0.54 } else { -0.313 },
-                    );
+            let hip =
+                center + body_rot * vec3(k * 0.309, -0.053, if i < 2 { 0.54 } else { -0.313 });
             let at = paws[i].center;
-            // Straight arms are drawn twice in the same place. Holding on, they
-            // bend below the cheeks, so they never cross the head.
-            let elbow = vec3(k * 0.57, 0.52, 0.62);
-            let (from, to) = match (front, forearm) {
-                (false, _) => (hip, at),
-                (true, false) => (hip, at.lerp(elbow, bend)),
-                (true, true) => (hip.lerp(elbow, bend), at),
-            };
-            let v = from - to;
+            let v = hip - at;
             let a = v.normalize();
             let b = Vec3::X.cross(a).normalize_or(Vec3::Z);
             Part::new(
-                (from + to) * 0.5,
+                (hip + at) * 0.5,
                 Mat3::from_cols(a.cross(b), a, b),
                 vec3(0.184, 0.123 + v.length() * 0.5, 0.207),
             )
@@ -477,7 +455,8 @@ impl Rig {
                 * (1. - s.happy)
                 * (1. - smooth(0.9, 1.4, s.mouth))
                 * (1. - smooth(0.09, 0.78, sl))
-                * (1. - 0.26 * gather - 0.41 * land),
+                * (1. - 0.26 * gather - 0.41 * land)
+                * (1. - 0.28 * hang),
             0.28 * reach * (1. - land) + 0.12 * dab + s.mouth,
             s.look * (1. - focus),
             mix(s.gaze, -0.21, focus),
@@ -505,10 +484,7 @@ impl Rig {
         let facing = Mat3::from_rotation_y(-s.yaw) * Vec3::Z;
         let sway = s.sway + 0.17 * s.dance * (s.beat * BEAT).sin();
         let steps = [
-            (
-                Vec3::Y * BALL,
-                Mat3::from_axis_angle(Mat3::from_rotation_y(s.tumble) * Vec3::X, s.spin),
-            ),
+            (Vec3::Y * BALL, Mat3::from_rotation_x(s.spin)),
             (Vec3::Y * 0.66, Mat3::from_rotation_z(-1.32 * s.flop)),
             (vec3(0., 0.78, 0.), Mat3::from_axis_angle(facing, s.swing)),
             (Vec3::ZERO, Mat3::from_axis_angle(facing, sway)),
@@ -533,9 +509,9 @@ impl Rig {
         }
         self.knots.iter_mut().for_each(shift);
     }
-    /// What the front paws hold on to while hanging.
-    pub fn grip(&self) -> Vec3 {
-        (self.paws[0].center + self.paws[1].center) * 0.5
+    /// Where Mochi is held: the back of the top of its head.
+    pub fn scruff(&self) -> Vec3 {
+        self.head.center + self.head.axes * SCRUFF
     }
 }
 impl Pose {

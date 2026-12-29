@@ -175,9 +175,6 @@ impl Mesh {
         mesh.ball(5..9, 28, 20, |x, y, z| {
             vec3(x * (1. + 0.12 * y), y, z * (1. + 0.12 * y))
         });
-        // The forearms are legs too.
-        let (leg, _) = mesh.batches[mesh.batches.len() - 1].clone();
-        mesh.batches.push((leg, 14..16));
         mesh.ball(9..13, 48, 28, |x, y, z| {
             let toes = bell((x.abs() - 0.31) / 0.063) * bell((y + 0.12) / 0.59);
             vec3(

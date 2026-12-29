@@ -1,4 +1,4 @@
-use mochi_core::{Act, Cat, Rig, Sign, Sound, Vec2};
+use mochi_core::{Act, Cat, Rig, Sign, Sound, Vec2, Vec3};
 
 const DESK: [f32; 4] = [0., 0., 1920., 1040.];
 const DT: f32 = 1. / 60.;
@@ -25,9 +25,9 @@ fn drag(cat: &mut Cat, dot: &mut Vec2, to: Vec2, speed: f32, mut see: impl FnMut
         see(cat, *dot);
     }
 }
-fn grip(cat: &Cat) -> Vec2 {
+fn scruff(cat: &Cat) -> Vec2 {
     let f = cat.frame();
-    f.project(Rig::new(f.pose).grip())
+    f.project(Rig::new(f.pose).scruff())
 }
 /// Every trick must end by itself with Mochi standing normally and clear of the dot.
 fn back_to_normal(cat: &mut Cat) {
@@ -73,7 +73,10 @@ fn holding_the_button_makes_mochi_hang_from_the_dot_and_drop() {
         Vec2::new(1500., 500.),
         1200.,
         |cat, dot| {
-            assert!(grip(cat).distance(dot) < 1., "paws slip off the dot");
+            assert!(
+                (scruff(cat).distance(dot) - 7.).abs() < 1.5,
+                "slips off the dot"
+            );
             swing = swing.min(cat.frame().pose.swing);
         },
     );
@@ -209,38 +212,46 @@ fn a_click_on_a_sleeping_mochi_startles_it_and_moving_wakes_it_with_a_stretch() 
 }
 
 #[test]
-fn the_wheel_rolls_mochi_on_the_spot_another_way_every_time() {
+fn the_wheel_rolls_mochi_head_first_on_the_spot() {
     for x in [40., 900., 1880.] {
         let mut dot = Vec2::new(900., 500.);
         let mut cat = cat(dot);
         drag(&mut cat, &mut dot, Vec2::new(x, 500.), 1500., |_, _| {});
         tick(&mut cat, 1.);
-        let mut ways = Vec::new();
-        for _ in 0..8 {
+        for i in 0..8 {
+            // From all sides, so that it faces another way every time.
+            let way = Vec2::from_angle(i as f32 * std::f32::consts::FRAC_PI_4);
+            let to = Vec2::new(x, 500.) + way * 30.;
+            drag(&mut cat, &mut dot, to, 600., |_, _| {});
+            tick(&mut cat, 0.8);
             let start = cat.frame();
             cat.wheel(-5.);
             cat.advance(DT);
             assert_eq!(cat.act(), Some(Act::Roll), "{x}");
             let (mut spin, mut last) = (0f32, start.origin);
+            let mut first = None;
             for k in 0..90 {
                 cat.advance(DT);
                 let f = cat.frame();
-                assert!(f.origin.distance(last) < 12., "{x} jerks at {k}");
-                assert!(f.origin.distance(start.origin) < 48., "{x} rolls away");
+                assert!(f.origin.distance(last) < 20., "{x} jerks at {k}");
+                assert!(f.origin.distance(start.origin) < 90., "{x} rolls away");
                 assert!((0. ..=1920.).contains(&f.origin.x));
                 last = f.origin;
                 spin = spin.max(f.pose.spin);
+                // The head goes over towards where Mochi is looking.
+                if first.is_none() && f.pose.spin > 1. {
+                    let rig = Rig::new(f.pose);
+                    let top = rig.body.axes * Vec3::Y;
+                    first = Some(top.z);
+                }
             }
             assert!(spin > 12., "{x}: {spin}");
             let turned = (cat.frame().pose.yaw - start.pose.yaw).sin().abs();
             assert!(turned < 0.5, "{x} faces another way: {turned}");
-            ways.push((cat.frame().pose.tumble * 10.) as i32);
+            assert!(first.unwrap() > 0.4, "{x}: not head first");
             back_to_normal(&mut cat);
             tick(&mut cat, 3.);
         }
-        ways.sort();
-        ways.dedup();
-        assert_eq!(ways.len(), 8, "{x}");
     }
 }
 

@@ -18,6 +18,9 @@ impl Hand {
 
 /// Opaque cat pixels under the dot, looking only at frames where they are close.
 fn touching(gpu: &mut Renderer, image: &mut [u8], cat: &Cat, dot: Vec2) -> bool {
+    under(gpu, image, cat, dot, DOT)
+}
+fn under(gpu: &mut Renderer, image: &mut [u8], cat: &Cat, dot: Vec2, radius: f32) -> bool {
     let f = cat.frame();
     let side = image.len().isqrt() / 2;
     let half = side as f32 * 0.5;
@@ -49,7 +52,7 @@ fn touching(gpu: &mut Renderer, image: &mut [u8], cat: &Cat, dot: Vec2) -> bool 
         for x in 0..side {
             let p = Vec2::new(x as f32 + 0.5, y as f32 + 0.5);
             // The ground shadow is never this opaque.
-            if p.distance(local) < DOT && image[4 * (y * side + x) + 3] > 190 {
+            if p.distance(local) < radius && image[4 * (y * side + x) + 3] > 190 {
                 return true;
             }
         }
@@ -168,7 +171,6 @@ fn rolling_on_the_spot_stays_clear_of_the_dot() {
                     bad.push(format!("{pixels} way {i} frame {k}"));
                 }
             }
-            assert!(cat.frame().pose.tumble >= 0.);
         }
     }
     assert!(
@@ -177,4 +179,35 @@ fn rolling_on_the_spot_stays_clear_of_the_dot() {
         bad.len(),
         &bad[..bad.len().min(9)]
     );
+}
+
+#[test]
+fn nothing_covers_the_dot_that_holds_mochi_by_the_scruff() {
+    let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
+    let mut bad = Vec::new();
+    for pixels in [36., 48., 64.] {
+        let side = (2. * SPAN * pixels) as usize;
+        let mut image = vec![0; 4 * side * side];
+        let mut dot = Vec2::new(0., 520.);
+        let mut cat = Cat::new(dot);
+        cat.layout(pixels, 14., DESK);
+        cat.hold(true);
+        for k in 0..240 {
+            // Held still, then swung from side to side, then let go.
+            if k > 24 && k < 170 {
+                dot.x += 12. * (k as f32 * 0.09).cos();
+            }
+            if k == 200 {
+                cat.hold(false);
+            }
+            cat.point(dot);
+            cat.advance(1. / 60.);
+            // The dot without its glow, once Mochi has been picked up.
+            if k > 50 && under(&mut gpu, &mut image, &cat, dot, 6.) {
+                let swing = cat.frame().pose.swing;
+                bad.push(format!("{pixels} at {k}, {swing:.2}, {:?}", cat.act()));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "{} frames: {bad:?}", bad.len());
 }

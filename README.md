@@ -6,9 +6,9 @@ A small 3D cat that lives on your desktop and chases the mouse pointer, which be
 
 Run `dist/MochiCursor.exe`. Mochi runs right behind the dot without ever covering it, pounces at your clicks or taps them with a paw when they are close, and lies down and sleeps when you stop. It also has tricks:
 
-- Press next to Mochi, hold for a moment, then drag: it hugs the dot and dangles from it. Let go and it drops.
+- Press next to Mochi, hold for a moment, then drag: the dot lifts it by the scruff. Let go and it drops.
 - Stroke its head slowly, or press the middle button: it purrs.
-- Right-click: it meows. Volume keys: it dances. Wheel: an ear twitches; spin it fast and Mochi curls up and tumbles on the spot.
+- Right-click: it meows. Volume keys: it dances. Wheel: an ear twitches; spin it fast and Mochi curls up and somersaults on the spot.
 - Shake the mouse: it gets dizzy. Click while it sleeps: it jumps up.
 
 The overlay never takes clicks or focus.
