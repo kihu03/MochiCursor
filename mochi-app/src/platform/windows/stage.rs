@@ -48,13 +48,16 @@ impl Screen {
             let scale = x as f32 / 96.;
             let sides = |r: RECT| [r.left, r.top, r.right, r.bottom];
             let reach = (NEIGHBOUR * scale) as i32;
-            let work = widen(
-                sides(info.rcMonitor),
-                sides(info.rcWork),
-                p,
-                reach,
-                |x, y| !MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL).is_null(),
-            );
+            let (whole, work) = (sides(info.rcMonitor), sides(info.rcWork));
+            let work = widen(whole, work, p, reach, |x, y| {
+                let next = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL);
+                let mut info = info;
+                if next.is_null() || GetMonitorInfoW(next, &mut info) == 0 {
+                    return false;
+                }
+                let r = info.rcWork;
+                (r.left..r.right).contains(&x) && (r.top..r.bottom).contains(&y)
+            });
             Ok(Self {
                 work: work.map(|v| v as f32),
                 scale,
@@ -63,7 +66,7 @@ impl Screen {
     }
 }
 /// Let Mochi stand across the seam to the next monitor, unless there is a
-/// taskbar or a gap: `there` tells whether a point is on any monitor.
+/// taskbar or a gap: `there` tells whether a point is free on any monitor.
 fn widen(
     whole: [i32; 4],
     mut work: [i32; 4],
@@ -75,7 +78,7 @@ fn widen(
         // The whole height of Mochi has to fit on the other side.
         let x = whole[side] + out;
         let open = [-reach, 0, reach / 2].into_iter().all(|dy| {
-            let y = (p.y + dy).clamp(whole[1], whole[3] - 1);
+            let y = (p.y + dy).clamp(work[1], work[3] - 1);
             there(x, y) && there(whole[side] + out.signum(), y)
         });
         if open && work[side] == whole[side] {
@@ -85,7 +88,7 @@ fn widen(
     for (side, out) in [(1, -reach), (3, reach)] {
         let y = whole[side] + out;
         let open = [-reach / 2, 0, reach / 2].into_iter().all(|dx| {
-            let x = (p.x + dx).clamp(whole[0], whole[2] - 1);
+            let x = (p.x + dx).clamp(work[0], work[2] - 1);
             there(x, y) && there(x, whole[side] + out.signum())
         });
         if open && work[side] == whole[side] {
@@ -315,5 +318,8 @@ mod tests {
             there,
         );
         assert_eq!(bar[0], 60);
+        // Or it stands on the other side of the seam.
+        let there = |x: i32, y: i32| there(x, y) && !(-60..0).contains(&x);
+        assert_eq!(widen(whole, work, POINT { x: 5, y: 700 }, 170, there), work);
     }
 }

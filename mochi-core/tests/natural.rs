@@ -266,3 +266,42 @@ fn feet_on_the_floor_mostly_stay_where_they_are() {
         assert!(slip < most * gone, "{speed} px/s: {}", slip / gone);
     }
 }
+
+#[test]
+fn getting_up_from_a_dizzy_spell_never_throws_mochi() {
+    for hz in [30., 60., 144.] {
+        for i in 0..8 {
+            let mut s = Scene::new(hz);
+            for k in 0..(0.92 * hz) as usize {
+                let x = 900. + 130. * (k as f32 / hz * 28.).sin();
+                s.dot = Vec2::new(x.round(), 500.);
+                s.frame();
+            }
+            assert_eq!(s.cat.act(), Some(Act::Dizzy));
+            s.go(Vec2::new(900., 500.) + way(i) * 380., 0.2, false);
+            s.reset();
+            s.rest(4.);
+            assert!(s.step < 2700. / hz, "{hz} Hz, {i}: {} px at once", s.step);
+            assert!(s.gap() < 130., "{hz} Hz, {i}: left behind");
+        }
+    }
+}
+
+#[test]
+fn a_new_work_area_moves_mochi_without_a_jump() {
+    // Over to a monitor whose taskbar stands right at the seam, and back.
+    let (here, next) = ([0., 0., 1920., 1040.], [1980., 0., 3840., 1040.]);
+    for (from, to, x, step) in [(here, next, 1919., 1.), (next, here, 1981., -62.)] {
+        let mut s = Scene::new(60.);
+        s.cat.layout(48., 14., from);
+        s.go(Vec2::new(x, 500.), 0.5, true);
+        s.rest(1.5);
+        s.reset();
+        s.dot.x += step;
+        s.cat.layout(48., 14., to);
+        s.rest(1.5);
+        assert!(s.step < 45., "{} px at once", s.step);
+        let x = s.cat.frame().origin.x;
+        assert!(x > to[0] && x < to[2], "{x} is not on the new screen");
+    }
+}

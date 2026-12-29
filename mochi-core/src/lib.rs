@@ -115,7 +115,9 @@ pub struct Cat {
     frame: Frame,
     dot: Vec2,
     /// Left, top, right and bottom of the usable screen around the dot.
+    /// Where Mochi may be, on its way to the limits of the screen it is on.
     area: [f32; 4],
+    screen: [f32; 4],
     /// Radius of the drawn dot in display pixels, and where the hand is taking it.
     radius: f32,
     lead: Vec2,
@@ -154,6 +156,7 @@ impl Cat {
             },
             dot: point,
             area: [f32::MIN, f32::MIN, f32::MAX, f32::MAX],
+            screen: [f32::MIN, f32::MIN, f32::MAX, f32::MAX],
             radius: 14.,
             lead: Vec2::ZERO,
             seen: point,
@@ -179,7 +182,10 @@ impl Cat {
     pub fn layout(&mut self, pixels: f32, radius: f32, area: [f32; 4]) {
         self.frame.pixels = pixels;
         self.radius = radius;
-        self.area = area;
+        if self.area[0] == f32::MIN {
+            self.area = area;
+        }
+        self.screen = area;
     }
     pub fn point(&mut self, point: Vec2) {
         if point == self.dot {
@@ -539,6 +545,13 @@ impl Cat {
             self.seen = self.dot;
         }
         self.frame.pose.time = (self.frame.pose.time + dt) % 3600.;
+        // Slide the limits over to a new screen, so they never shove Mochi.
+        for (side, to) in self.area.iter_mut().zip(self.screen) {
+            *side = damp(*side, to, 12., dt);
+            if (*side - to).abs() < 0.5 {
+                *side = to;
+            }
+        }
         self.sense(dt, step);
         self.play(dt);
         if self.carry(dt) {
@@ -578,10 +591,11 @@ impl Cat {
         let stays = self.stays();
         self.free_for = if stays { 0. } else { self.free_for + dt };
         let last = self.frame.origin;
-        if self.wooed() {
+        // An old plan to dodge means nothing after standing still.
+        if self.wooed() || stays {
             self.swerve = 0.;
         }
-        if self.swerve != 0. && !stays {
+        if self.swerve != 0. {
             let part = self.swerve * (1. - (-22. * dt).exp());
             self.swerve -= part;
             if self.swerve.abs() < 0.01 || step == Vec2::ZERO {
