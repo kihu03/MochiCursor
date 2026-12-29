@@ -8,7 +8,7 @@ Trạng thái: đã duyệt (Kihu, 2026-12-29): "hãy làm luôn các, nới l�
 | Vươn vai, ngáp | Chuột nhích khi mèo đang ngủ; thỉnh thoảng trước khi nằm |
 | Giật mình | Bấm khi mèo đang ngủ |
 | Giật một tai | Lăn con lăn từng nấc. Cách nhau ít nhất 1,2 giây |
-| Cuộn tròn lăn | Cuộn nhanh, khoảng 5 nấc trở lên trong 0,3 giây. Lăn ra xa đốm một vòng rồi lăn về, nghỉ 3 giây giữa hai lần. Đốm đi quá một thân mèo hoặc chắn đường thì mèo thôi lăn và đi theo |
+| Cuộn tròn lăn | Cuộn nhanh, khoảng 5 nấc trong 0,15 giây hoặc 6 nấc trong 0,3 giây. Lăn ra xa đốm một vòng rồi lăn về, nghỉ 3 giây giữa hai lần. Đốm đi quá một thân mèo hoặc chắn đường thì mèo thôi lăn và đi theo |
 | Chóng mặt | Lắc chuột nhanh: 5 lần đổi hướng trong 1 giây |
 | Kêu meo, tim | Chuột phải |
 | Gừ gừ, tim | Chuột giữa, hoặc rê chậm về phía trán mèo khoảng 15 px trong 0,15 giây. Lướt nhanh qua thì không tính |
