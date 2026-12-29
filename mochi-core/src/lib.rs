@@ -7,7 +7,17 @@ use rig::{foot, pulse, smooth};
 pub use settings::{Coat, Settings, Size};
 use std::f32::consts::{PI, TAU};
 
-pub const DEFAULT_SCALE: f32 = 72.0;
+pub const DEFAULT_SCALE: f32 = 48.0;
+/// How far to either side Mochi may stand and still have the dot at its paws.
+const REACH: f32 = 0.85;
+/// The dot sits this far in front of the middle of the paws.
+const TOE: f32 = 0.2;
+/// Half width and height Mochi needs on the screen.
+const BODY: Vec2 = Vec2::new(0.9, 1.75);
+/// How quickly the distance to the dot shrinks, per second.
+const PURSUIT: f32 = 16.;
+/// A pounce plays this much faster than it was drawn, to keep up with clicks.
+const POUNCE: f32 = 1.8;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Pose {
@@ -44,13 +54,16 @@ struct Strike {
     elapsed: f32,
     prep: f32,
     pixels: f32,
+    aim: Vec2,
+    drift: Vec2,
 }
 
 pub struct Cat {
     strike: Option<Strike>,
     frame: Frame,
-    target: Vec2,
-    margin: Vec2,
+    dot: Vec2,
+    /// Left, top, right and bottom of the usable screen around the dot.
+    area: [f32; 4],
     idle: f32,
     speed: f32,
     turn: f32,
@@ -61,13 +74,9 @@ fn wrap(angle: f32) -> f32 {
 fn damp(x: f32, goal: f32, k: f32, dt: f32) -> f32 {
     goal + (x - goal) * (-k * dt).exp()
 }
-fn offset(pixels: f32) -> Vec2 {
-    Vec2::new(1.54, 0.92) * pixels
-}
-
 impl Cat {
     pub fn new(point: Vec2) -> Self {
-        let origin = point + offset(DEFAULT_SCALE);
+        let origin = point - Vec2::Y * TOE * DEFAULT_SCALE;
         Self {
             strike: None,
             frame: Frame {
@@ -78,8 +87,8 @@ impl Cat {
                     ..Pose::default()
                 },
             },
-            target: origin,
-            margin: offset(DEFAULT_SCALE),
+            dot: point,
+            area: [f32::MIN, f32::MIN, f32::MAX, f32::MAX],
             idle: 0.,
             speed: 0.,
             turn: 0.,
@@ -92,20 +101,33 @@ impl Cat {
         }
         f
     }
-    /// Set world-unit size in display pixels and which sides of the point have room.
-    pub fn layout(&mut self, pixels: f32, horizontal: f32, vertical: f32) {
-        let point = self.target - self.margin;
+    /// Set world-unit size in display pixels and the screen Mochi must stay inside.
+    pub fn layout(&mut self, pixels: f32, area: [f32; 4]) {
         self.frame.pixels = pixels;
-        self.margin =
-            Vec2::new(1.54 * horizontal, if vertical > 0. { 0.92 } else { -0.48 }) * pixels;
-        self.point(point);
+        self.area = area;
     }
     pub fn point(&mut self, point: Vec2) {
-        let goal = point + self.margin;
-        if goal != self.target {
+        if point != self.dot {
             self.idle = 0.;
-            self.target = goal;
+            self.dot = point;
         }
+    }
+    /// Where Mochi stands when coming from `from`: paws at the dot, on the side
+    /// it came from. It depends on position only, never on the heading, so
+    /// turning cannot move the goal and make Mochi flip back and forth.
+    fn stand(&self, from: Vec2) -> Vec2 {
+        let px = self.frame.pixels;
+        let [left, top, right, bottom] = self.area;
+        let inside = |v: f32, low: f32, high: f32| v.min(high).max(low);
+        let ideal = self.dot.y - TOE * px;
+        let y = inside(ideal, top + BODY.y * px, bottom);
+        // Pushed down by the top edge, Mochi would sit on what is being
+        // clicked, so it steps aside by as much.
+        let aside = (y - ideal).clamp(0., REACH * px);
+        let dx = from.x - self.dot.x;
+        let side = if dx < 0. { -1. } else { 1. };
+        let x = self.dot.x + side * dx.abs().clamp(aside, REACH * px);
+        Vec2::new(inside(x, left + BODY.x * px, right - BODY.x * px), y)
     }
     /// Pin the click for one leap. Subsequent motion only changes where pursuit resumes.
     pub fn click(&mut self, point: Vec2) {
@@ -158,12 +180,19 @@ impl Cat {
             elapsed: 0.,
             prep: run + 0.105 * smooth(0.92, 2.92, turn.abs()),
             pixels,
+            aim: point,
+            drift: Vec2::ZERO,
         });
         self.idle = 0.;
     }
     fn pounce(&mut self, dt: f32) {
+        let end = self.strike.as_ref().map(|p| p.end + p.drift);
+        let home = self.stand(end.unwrap_or(self.frame.origin));
         let p = self.strike.as_mut().unwrap();
-        p.elapsed += dt;
+        p.elapsed += dt * POUNCE;
+        // The whole leap slides along when the hand moves on after clicking.
+        let slide = self.dot - p.aim;
+        p.drift += (slide - p.drift) * (1. - (-PURSUIT * dt).exp());
         let j = (p.elapsed - p.prep).max(0.);
         let f = &mut self.frame;
         let s = &mut f.pose;
@@ -174,9 +203,7 @@ impl Cat {
             .lerp(p.takeoff, smooth(0., p.prep + 0.181, p.elapsed));
         let flight = ((j - 0.181) / 0.311).clamp(0., 1.);
         let travel = 0.36 * flight + 0.64 * smooth(0., 1., flight);
-        f.origin = launch
-            .lerp(p.end, travel)
-            .lerp(self.target, smooth(0.591, 0.94, j));
+        f.origin = (launch.lerp(p.end, travel) + p.drift).lerp(home, smooth(0.591, 0.94, j));
         s.walk = damp(
             s.walk,
             if p.elapsed < p.prep - 0.08 { 1. } else { 0. },
@@ -212,14 +239,9 @@ impl Cat {
             self.pounce(dt);
             return;
         }
+        let target = self.stand(self.frame.origin);
         let f = &mut self.frame;
-        // A discontinuous jump between remote surfaces must not send the cat
-        // through an invisible gap for several seconds.
-        let step = self.target - f.origin;
-        if step.length() > f.pixels * 13. {
-            f.origin = self.target - step.normalize() * f.pixels * 4.;
-        }
-        let v = self.target - f.origin;
+        let v = target - f.origin;
         let distance = v.length();
         let px = f.pixels;
         self.idle = if distance < 0.5 { self.idle + dt } else { 0. };
@@ -235,33 +257,30 @@ impl Cat {
             if self.idle > 6.15 { 2.45 } else { 11. },
             dt,
         );
-        let speed = (distance * 7.).min(px * 5.15);
-        self.speed = damp(
-            self.speed,
-            speed,
-            if speed > self.speed { 7. } else { 17. },
-            dt,
-        );
+        self.speed = distance * PURSUIT;
         if distance > 0.05 {
-            let stride = (self.speed * dt).min(distance);
-            f.origin += v * (stride / distance);
-            if distance > 0.5 {
-                let diff = wrap(v.x.atan2(v.y) - f.pose.yaw);
-                self.turn = damp(self.turn, (diff * 8.).clamp(-7., 7.), 22., dt);
-                f.pose.yaw = wrap(f.pose.yaw + (self.turn * dt).clamp(diff.min(0.), diff.max(0.)));
-            }
+            f.origin += v * (1. - (-PURSUIT * dt).exp());
+            // Short corrections are a shuffle of the paws, not a change of heading.
+            let diff = if distance > 0.3 * px {
+                wrap(v.x.atan2(v.y) - f.pose.yaw)
+            } else {
+                0.
+            };
+            self.turn = damp(self.turn, (diff * 20.).clamp(-16., 16.), 40., dt);
+            f.pose.yaw = wrap(f.pose.yaw + (self.turn * dt).clamp(diff.min(0.), diff.max(0.)));
         } else {
-            f.origin = self.target;
+            f.origin = target;
             self.turn = 0.;
         }
         let s = &mut f.pose;
         s.walk = damp(s.walk, (self.speed / (1.24 * px)).min(1.), 13., dt);
-        s.phase = (s.phase + dt * (5.6 + self.speed / px * 3.48) * (s.walk * 2.8).min(1.)) % TAU;
-        s.lean = damp(s.lean, self.turn * 0.15, 7., dt);
+        s.phase =
+            (s.phase + dt * (5.6 + self.speed / px * 3.48).min(27.) * (s.walk * 2.8).min(1.)) % TAU;
+        s.lean = damp(s.lean, (self.turn * 0.15).clamp(-1., 1.), 7., dt);
         let t = s.time;
-        let point = self.target - self.margin - f.origin;
+        let point = self.dot - f.origin;
         if self.idle > 2.4 {
-            let home = if self.margin.x > 0. { -0.31 } else { 0.31 };
+            let home = if point.x < 0. { -0.31 } else { 0.31 };
             s.yaw = wrap(s.yaw + wrap(home - s.yaw) * (1. - (-4.8 * dt).exp()));
         }
         let glance =

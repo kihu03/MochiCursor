@@ -7,7 +7,7 @@ Trạng thái: đang dùng (agent chọn, 2026-12-29)
 - Nhịp khung hình theo `DwmFlush`. Khi mèo nằm yên còn khoảng 30 fps, khi ngủ khoảng 10 fps, khi tạm dừng thì không vẽ.
 - Vị trí chuột và cú bấm được đọc theo từng khung hình (`GetCursorPos`, `GetAsyncKeyState`), không cài hook chuột toàn hệ thống. Hook chạy chậm sẽ làm chuột cả máy bị ì.
 
-## Số đo (RTX 3050, cỡ Vừa, 278 × 278 px, bản release)
+## Số đo (RTX 3050, ảnh 278 × 278 px, bản release; cỡ mặc định sau này nhỏ hơn)
 - Mèo chạy: 0,4–0,6% tổng CPU. Mèo ngủ: 0–0,14%.
 - Khoảng 3,4 ms mỗi khung hình, gồm cả thời gian chờ GPU và chép ảnh.
 

@@ -28,9 +28,9 @@ impl Size {
     pub const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Large];
     pub fn pixels(self) -> f32 {
         match self {
-            Self::Small => 51.,
+            Self::Small => 36.,
             Self::Medium => crate::DEFAULT_SCALE,
-            Self::Large => 94.,
+            Self::Large => 64.,
         }
     }
 }

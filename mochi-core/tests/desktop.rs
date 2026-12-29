@@ -15,7 +15,6 @@ fn stopping_the_pointer_never_reverses_the_heading() {
                 let to = direction(direction_index) * distance;
                 cat.point(to);
                 let mut sign = 0.;
-                let mut moved = false;
                 for _ in 0..hz * 2 {
                     let prev = cat.frame();
                     cat.advance(1. / hz as f32);
@@ -28,9 +27,7 @@ fn stopping_the_pointer_never_reverses_the_heading() {
                         );
                         sign = delta.signum();
                     }
-                    moved |= prev.origin.distance(frame.origin) > 0.01;
                 }
-                assert!(moved);
                 let at = cat.frame();
                 cat.advance(1. / hz as f32);
                 assert!(at.origin.distance(cat.frame().origin) < 0.01);
@@ -46,7 +43,7 @@ fn tick(cat: &mut Cat, seconds: f32) {
     }
 }
 #[test]
-fn the_dot_stays_clear_through_rest_and_sleep_and_movement_wakes_mochi() {
+fn idle_leads_to_loaf_then_sleep_and_movement_wakes_mochi() {
     let p = Vec2::new(-1580., -444.);
     let mut cat = Cat::new(p);
     tick(&mut cat, 4.);
@@ -54,25 +51,128 @@ fn the_dot_stays_clear_through_rest_and_sleep_and_movement_wakes_mochi() {
     assert!(cat.frame().pose.sleep < 0.01);
     tick(&mut cat, 5.);
     assert!(cat.frame().pose.sleep > 0.99);
-    assert!(cat.frame().origin.x - p.x > 1.45 * cat.frame().pixels);
     cat.point(p + Vec2::X * 2.);
     tick(&mut cat, 0.45);
     assert!(cat.frame().pose.loaf < 0.05 && cat.frame().pose.sleep < 0.05);
 }
 
+const DESK: [f32; 4] = [-1920., 0., 1920., 1040.];
+
+/// Origin relative to the dot, in Mochi's own units.
+fn gap(cat: &Cat, dot: Vec2) -> Vec2 {
+    (cat.frame().origin - dot) / cat.frame().pixels
+}
+fn beside(gap: Vec2) -> bool {
+    gap.x.abs() < 0.9 && (-0.25..=0.).contains(&gap.y)
+}
+
 #[test]
-fn a_monitor_jump_settles_near_the_dot_at_the_new_scale() {
-    let start = Vec2::new(3810., 1500.);
+fn mochi_reaches_a_far_dot_in_a_third_of_a_second_with_its_paws_beside_it() {
+    for hz in [30, 60, 144] {
+        for i in 0..8 {
+            let from = Vec2::new(0., 520.);
+            let mut cat = Cat::new(from);
+            cat.layout(48., DESK);
+            let dot = from + direction(i) * 400.;
+            cat.point(dot);
+            for _ in 0..hz / 3 {
+                cat.advance(1. / hz as f32);
+            }
+            let g = gap(&cat, dot);
+            assert!(
+                g.x.abs() < 1. && (-0.35..0.1).contains(&g.y),
+                "{hz} {i} {g}"
+            );
+        }
+    }
+}
+
+#[test]
+fn mochi_keeps_up_with_a_moving_hand() {
+    let mut cat = Cat::new(Vec2::new(-900., 500.));
+    cat.layout(48., DESK);
+    for i in 0..60 {
+        let dot = Vec2::new(-900. + i as f32 * 1200. / 60., 500.);
+        cat.point(dot);
+        cat.advance(1. / 60.);
+        assert!(cat.frame().origin.distance(dot) < 125.);
+    }
+}
+
+#[test]
+fn small_moves_within_reach_do_not_drag_mochi_sideways() {
+    let mut cat = Cat::new(Vec2::new(0., 500.));
+    cat.layout(48., DESK);
+    tick(&mut cat, 0.5);
+    let x = cat.frame().origin.x;
+    for dx in [8., -8., 12., 0.] {
+        cat.point(Vec2::new(dx, 500.));
+        tick(&mut cat, 0.3);
+        assert_eq!(cat.frame().origin.x, x);
+    }
+}
+
+#[test]
+fn mochi_stays_on_the_screen_and_steps_aside_under_the_top_edge() {
+    for dot in [
+        Vec2::new(-1919., 3.),
+        Vec2::new(-300., 2.),
+        Vec2::new(1918., 4.),
+        Vec2::new(-1918., 1038.),
+        Vec2::new(1918., 1038.),
+    ] {
+        let mut cat = Cat::new(Vec2::new(-300., 600.));
+        cat.layout(48., DESK);
+        cat.point(dot);
+        tick(&mut cat, 2.);
+        let o = cat.frame().origin;
+        assert!(
+            o.x - 0.85 * 48. >= DESK[0] && o.x + 0.85 * 48. <= DESK[2],
+            "{dot}"
+        );
+        assert!(o.y - 1.7 * 48. >= DESK[1] && o.y <= DESK[3], "{dot}");
+        if dot.y < 10. {
+            assert!((o.x - dot.x).abs() > 0.8 * 48., "{dot}");
+        }
+    }
+}
+
+#[test]
+fn a_monitor_jump_settles_beside_the_dot_at_the_new_scale() {
     let end = Vec2::new(-2400., -220.);
-    let mut cat = Cat::new(start);
-    cat.layout(144., -1., 1.);
+    let mut cat = Cat::new(Vec2::new(3810., 1500.));
+    cat.layout(96., [-3840., -1080., 0., 1080.]);
     cat.point(end);
-    tick(&mut cat, 2.5);
-    let f = cat.frame();
-    assert!((f.origin - end).length() < 2.2 * f.pixels);
-    assert!(end.x - f.origin.x > 1.45 * f.pixels);
-    assert!(f.pose.walk < 0.01);
-    assert_eq!(f.pixels, 144.);
+    tick(&mut cat, 1.5);
+    assert!(beside(gap(&cat, end)));
+    assert!(cat.frame().pose.walk < 0.01);
+    assert_eq!(cat.frame().pixels, 96.);
+}
+
+#[test]
+fn a_click_is_answered_quickly_and_never_leaves_the_dot_behind() {
+    let mut dot = Vec2::new(200., 500.);
+    let mut cat = Cat::new(dot);
+    cat.layout(48., DESK);
+    tick(&mut cat, 0.5);
+    cat.click(dot);
+    let mut last = cat.frame().origin;
+    let mut frames = 0;
+    while cat.frame().pose.jump.is_some() || frames == 0 {
+        if frames > 6 {
+            dot.x += 15.;
+            cat.point(dot);
+        }
+        cat.advance(1. / 60.);
+        let o = cat.frame().origin;
+        assert!(o.distance(last) < 40., "jerk at {frames}");
+        assert!(o.distance(dot) < 150., "left behind at {frames}");
+        last = o;
+        frames += 1;
+        assert!(frames < 40, "pounce is too slow for repeated clicks");
+    }
+    tick(&mut cat, 0.5);
+    assert!(beside(gap(&cat, dot)));
 }
 
 #[test]
@@ -105,8 +205,8 @@ fn pounce_lands_on_the_clicked_point_across_eight_bearings() {
         let aim = cat.frame().origin + direction(i) * 270.;
         cat.click(aim);
         let mut grounded = 0;
-        for _ in 0..230 {
-            cat.advance(1. / 144.);
+        for _ in 0..460 {
+            cat.advance(1. / 288.);
             let frame = cat.frame();
             if let Some(t) = frame.pose.jump {
                 let rig = Rig::new(frame.pose);

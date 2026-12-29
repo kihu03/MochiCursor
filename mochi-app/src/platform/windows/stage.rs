@@ -25,7 +25,6 @@ const MIDDLE: f32 = 0.86;
 /// The dot's image is this many pixels wide at 100% scaling.
 const LASER: f32 = 48.;
 
-#[derive(Clone, Copy, PartialEq)]
 struct Screen {
     work: [f32; 4],
     scale: f32,
@@ -50,30 +49,6 @@ impl Screen {
     }
 }
 
-/// Which side of the dot Mochi rests on, and its size there.
-#[derive(Clone, Copy, PartialEq)]
-struct Place {
-    pixels: f32,
-    right: bool,
-    below: bool,
-}
-impl Place {
-    fn choose(p: Vec2, screen: Screen, pixels: f32, old: Option<Place>) -> Self {
-        let [_, _, right, bottom] = screen.work;
-        // Once on the far side, ask for extra room before coming back.
-        let slack = |kept: Option<bool>| if kept == Some(false) { 0.6 } else { 0. };
-        Self {
-            pixels,
-            right: p.x + (2.75 + slack(old.map(|o| o.right))) * pixels < right,
-            below: p.y + (1.3 + slack(old.map(|o| o.below))) * pixels < bottom,
-        }
-    }
-    fn apply(self, cat: &mut Cat) {
-        let sign = |b| if b { 1. } else { -1. };
-        cat.layout(self.pixels, sign(self.right), sign(self.below));
-    }
-}
-
 struct Pointer {
     script: Option<Vec2>,
     down: bool,
@@ -82,11 +57,25 @@ impl Pointer {
     /// Position and whether the primary button went down since the last call.
     fn read(&mut self, elapsed: f32) -> Option<(POINT, bool)> {
         if let Some(size) = self.script {
-            let t = elapsed % 24.;
-            let u = t.min(7.);
-            let x = size.x * (0.5 + 0.36 * (u * 0.9).sin());
-            let y = size.y * (0.5 + 0.30 * (u * 1.7).sin());
-            let down = (7.6..7.7).contains(&t) || (3.0..3.1).contains(&t);
+            // Quick flicks and stops like a real hand, then a long rest.
+            const STOPS: [(f32, f32); 7] = [
+                (0.50, 0.50),
+                (0.72, 0.52),
+                (0.70, 0.25),
+                (0.40, 0.60),
+                (0.43, 0.60),
+                (0.25, 0.30),
+                (0.55, 0.55),
+            ];
+            let t = elapsed % 20.;
+            let i = ((t / 1.2) as usize).min(STOPS.len() - 1);
+            let since = t - i as f32 * 1.2;
+            let u = (since / 0.35).min(1.);
+            let u = u * u * (3. - 2. * u);
+            let (from, to) = (STOPS[i.saturating_sub(1)], STOPS[i]);
+            let x = size.x * (from.0 + (to.0 - from.0) * u);
+            let y = size.y * (from.1 + (to.1 - from.1) * u);
+            let down = i % 2 == 1 && (0.6..0.7).contains(&since);
             let click = down && !self.down;
             self.down = down;
             return Some((
@@ -165,7 +154,6 @@ pub fn run(
     };
     let mut cursor = cursor::Cursor::default();
     let mut cat: Option<Cat> = None;
-    let mut place: Option<Place> = None;
     let mut last = Instant::now();
     let mut slow_check: Option<Instant> = None;
     let mut game = false;
@@ -245,11 +233,7 @@ pub fn run(
             cursor.apply(now.settings.laser.then_some(side))?;
         }
         let pixels = now.settings.size.pixels() * screen.scale;
-        let next = Place::choose(at, screen, pixels, place);
-        if place != Some(next) {
-            next.apply(mochi);
-            place = Some(next);
-        }
+        mochi.layout(pixels, screen.work);
         if click {
             mochi.click(at);
         } else {
@@ -297,33 +281,6 @@ pub fn run(
             if wait.elapsed() + begin.elapsed() < Duration::from_millis(2) {
                 std::thread::sleep(Duration::from_millis(8));
             }
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    const SCREEN: Screen = Screen {
-        work: [-1920., 0., 0., 1040.],
-        scale: 1.,
-    };
-    #[test]
-    fn mochi_rests_where_the_monitor_has_room() {
-        let open = Place::choose(Vec2::new(-1000., 400.), SCREEN, 72., None);
-        assert!(open.right && open.below);
-        let corner = Place::choose(Vec2::new(-5., 1035.), SCREEN, 72., Some(open));
-        assert!(!corner.right && !corner.below);
-    }
-    #[test]
-    fn a_dot_on_the_threshold_does_not_make_mochi_swap_sides() {
-        let edge = -2.75 * 72.;
-        let mut place = Place::choose(Vec2::new(edge + 1., 400.), SCREEN, 72., None);
-        assert!(!place.right);
-        for i in 0..20 {
-            let x = edge + if i % 2 == 0 { -2. } else { 2. };
-            place = Place::choose(Vec2::new(x, 400.), SCREEN, 72., Some(place));
-            assert!(!place.right);
         }
     }
 }
