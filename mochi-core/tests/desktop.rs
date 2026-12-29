@@ -96,3 +96,38 @@ fn settings_round_trip_and_reject_incomplete_or_damaged_data() {
     }
     assert!(Settings::default().laser && !Settings::default().startup);
 }
+
+#[test]
+fn pounce_lands_on_the_clicked_point_across_eight_bearings() {
+    use mochi_core::Rig;
+    for i in 0..8 {
+        let mut cat = Cat::new(Vec2::new(-300., 70.));
+        let aim = cat.frame().origin + direction(i) * 270.;
+        cat.click(aim);
+        let mut grounded = 0;
+        for _ in 0..230 {
+            cat.advance(1. / 144.);
+            let frame = cat.frame();
+            if let Some(t) = frame.pose.jump {
+                let rig = Rig::new(frame.pose);
+                if (0.34..0.59).contains(&t) {
+                    for paw in &rig.paws[..2] {
+                        assert!(paw.axes.z_axis.y < 0. && paw.axes.y_axis.y > 0.);
+                    }
+                    assert!(rig.head.axes.z_axis.y < 0.);
+                }
+                if (0.50..0.58).contains(&t) {
+                    let hit = rig.paws[..2].iter().any(|paw| {
+                        let p = paw.center;
+                        let pixel = frame.project(p.with_y(0.));
+                        (p.y - 0.133).abs() < 0.002 && pixel.distance(aim) < 0.05
+                    });
+                    assert!(hit, "{i} at {t}");
+                    grounded += 1;
+                }
+            }
+        }
+        assert!(grounded > 6);
+        assert!(cat.frame().pose.jump.is_none());
+    }
+}
