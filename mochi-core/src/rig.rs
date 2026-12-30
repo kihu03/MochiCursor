@@ -1,5 +1,5 @@
 //! The prototype's local coordinates are +Y up, +Z towards the nose.
-use super::{Frame, Pose, Vec2};
+use super::{Frame, Pet, Pose, Vec2};
 use glam::{EulerRot, Mat3, Vec3, Vec4, vec3, vec4};
 use std::f32::consts::PI;
 pub(super) fn smooth(a: f32, b: f32, x: f32) -> f32 {
@@ -35,6 +35,7 @@ pub struct Rig {
     pub body: Part,
     pub head: Part,
     pub nose: Part,
+    pub tongue: Option<Part>,
     pub ears: [Part; 2],
     pub paws: [Part; 4],
     pub legs: [Part; 4],
@@ -134,6 +135,7 @@ impl Rig {
             s.sleep,
             s.jump.unwrap_or(-1.),
         );
+        let dog = s.pet == Pet::Corgi;
         let gather = pulse(0., 0.165, 0.28, j);
         let fly = ((j - 0.183) / 0.355).clamp(0., 1.);
         let leap = 4. * fly * (1. - fly);
@@ -156,7 +158,7 @@ impl Rig {
         let side = ph.sin() * w;
         let weight = (ph * 2. - 0.4).cos() * w;
         let root = -0.078 * gather + 0.081 * reach + 0.067 * land;
-        let center = vec3(
+        let mut center = vec3(
             0.023 * side + 0.258 * sl,
             0.543 + bounce - 0.084 * lo - 0.22 * squash - 0.045 * dip,
             -0.161 + root + 0.002 * sl,
@@ -164,23 +166,28 @@ impl Rig {
         .lerp(vec3(0., 0.7, -0.12), curl)
         .lerp(vec3(0., 0.6, -0.2), bow)
         .lerp(vec3(0., 0.56, -0.1), hang);
+        if dog {
+            center.z -= 0.065 * (1. - curl) * (1. - hang);
+            center.y -= 0.035 * lo;
+        }
         let body_rot = rot(
             -0.056 * side - 0.30 * sl,
             0.133 * leap + 0.125 * gather + 0.24 * land + 0.11 * dip + 0.36 * bow - 1.2 * hang
                 + 0.09 * s.run * w * (ph - 0.6).sin(),
             0.045 * side - s.lean * 0.06 - 0.07 * paw * dip,
         );
-        let body = Part::new(
-            center,
-            body_rot,
-            vec3(
-                0.623 + 0.045 * lo + 0.027 * sl + 0.128 * squash - 0.045 * leap,
-                0.543 + 0.012 * breath - 0.086 * lo - 0.229 * squash + 0.027 * leap,
-                0.715 + 0.034 * lo + 0.066 * leap + 0.07 * bow - 0.05 * curl + 0.09 * hang,
-            ),
+        let mut shape = vec3(
+            0.623 + 0.045 * lo + 0.027 * sl + 0.128 * squash - 0.045 * leap,
+            0.543 + 0.012 * breath - 0.086 * lo - 0.229 * squash + 0.027 * leap,
+            0.715 + 0.034 * lo + 0.066 * leap + 0.07 * bow - 0.05 * curl + 0.09 * hang,
         );
+        if dog {
+            let long = (1. - curl) * (1. - hang);
+            shape += vec3(-0.057, -0.074 * (1. - curl), 0.24 * long);
+        }
+        let body = Part::new(center, body_rot, shape);
         let hr = 0.5 - 0.5 * (ph * 2. - 0.94).cos();
-        let h = vec3(
+        let mut h = vec3(
             0.027 * side - 0.288 * sl,
             0.854 + 0.016 * breath + 0.063 * hr * w - 0.102 * lo - 0.128 * sl - 0.633 * squash
                 + 0.373 * leap
@@ -191,17 +198,25 @@ impl Rig {
         .lerp(vec3(0., 0.74, 0.3), curl)
         .lerp(vec3(0., 0.66, 0.6), bow)
         .lerp(vec3(0., 1.2, 0.12), hang);
-        let radius = vec3(
+        let mut radius = vec3(
             0.724 + 0.043 * squash + 0.009 * lo,
             0.589 - 0.102 * squash - 0.061 * sl + 0.012 * leap,
             0.589,
         );
+        if dog {
+            radius -= vec3(0.087, 0.046, 0.073);
+            h.z += (0.055 + 0.065 * lo - 0.04 * reach - 0.075 * dip) * (1. - curl) * (1. - hang);
+            h.y += (0.045 - 0.08 * sl) * (1. - curl) * (1. - hang);
+            h.x += 0.11 * sl;
+        }
         let yaw = s.yaw;
         let sq = yaw.cos().powi(2);
         let inward =
             -yaw.sin() * (0.745 - 0.23 * sq + 0.012 * lo) * smooth(-0.83, -0.14, yaw.cos());
         let ha = mix(
-            inward * (1. - 0.384 * focus) + s.head_yaw * (1. - focus) + 0.028 * side,
+            inward * (if dog { 0.57 } else { 1. }) * (1. - 0.384 * focus)
+                + s.head_yaw * (1. - focus)
+                + 0.028 * side,
             0.426,
             sl,
         ) * (1. - curl)
@@ -219,14 +234,27 @@ impl Rig {
             s.tilt - 0.027 * side - 0.03 * s.lean + 0.025 * reach + 0.229 * sl,
         );
         let head = Part::new(h, hm, radius);
-        let nose = Part::new(
-            h + hm * vec3(0., -radius.y * 0.273, radius.z * 1.103),
-            hm,
-            vec3(0.048, 0.031, 0.033),
-        );
+        let nose = if dog {
+            Part::new(
+                h + hm * vec3(0., -radius.y * 0.26, radius.z * 1.32),
+                hm,
+                vec3(0.115, 0.078, 0.068),
+            )
+        } else {
+            Part::new(
+                h + hm * vec3(0., -radius.y * 0.273, radius.z * 1.103),
+                hm,
+                vec3(0.048, 0.031, 0.033),
+            )
+        };
         let ears = [-1., 1.].map(|k| {
             let twitch = if k > 0. { s.ear } else { -s.ear * 0.22 };
-            let at = h + hm * vec3(k * 0.47, radius.y * 0.675, 0.045);
+            let base = if dog {
+                vec3(k * 0.408, radius.y * 0.535, -0.032)
+            } else {
+                vec3(k * 0.47, radius.y * 0.675, 0.045)
+            };
+            let at = h + hm * base;
             let axis = hm
                 * rot(
                     k * 0.255,
@@ -242,7 +270,16 @@ impl Rig {
                         - 0.072 * w * (ph * 2. - 0.9).cos()
                         - twitch),
                 );
-            Part::new(at, axis, vec3(k, 1., 1.))
+            if dog {
+                let fold = rot(
+                    0.,
+                    -0.48 * curl - 0.36 * sl,
+                    -k * (0.43 * sl + 0.17 * hang + 0.24 * curl),
+                );
+                Part::new(at, axis * fold, vec3(k, 1. - 0.25 * curl, 1.))
+            } else {
+                Part::new(at, axis, vec3(k, 1., 1.))
+            }
         });
         let paws: [Part; 4] = std::array::from_fn(|i| {
             let k = if i % 2 == 1 { 1. } else { -1. };
@@ -269,6 +306,10 @@ impl Rig {
                 vec3(k * 0.324, 0.132, -0.484)
             };
             let mut at = pt.lerp(tuck, lo);
+            if dog {
+                at.z += if front { 0.035 + 0.08 * lo } else { -0.20 };
+                at.y -= 0.045 * lift;
+            }
             if front {
                 let first = k == lead(yaw);
                 let down = smooth(0.335, if first { 0.492 } else { 0.526 }, j);
@@ -308,7 +349,7 @@ impl Rig {
                     if front {
                         vec3(k * 0.31, 0.12, 1.12)
                     } else {
-                        vec3(k * 0.33, 0.138, -0.5)
+                        vec3(k * 0.33, 0.138, if dog { -0.77 } else { -0.5 })
                     },
                     bow,
                 )
@@ -352,8 +393,11 @@ impl Rig {
         });
         let legs = std::array::from_fn(|i| {
             let k = if i % 2 == 1 { 1. } else { -1. };
-            let hip =
-                center + body_rot * vec3(k * 0.309, -0.053, if i < 2 { 0.54 } else { -0.313 });
+            let mut z = if i < 2 { 0.54 } else { -0.313 };
+            if dog {
+                z += (if i < 2 { 0.12 } else { -0.17 }) * (1. - hang) * (1. - curl);
+            }
+            let hip = center + body_rot * vec3(k * 0.309, -0.053, z);
             let at = paws[i].center;
             let v = hip - at;
             let a = v.normalize();
@@ -364,6 +408,121 @@ impl Rig {
                 vec3(0.184, 0.123 + v.length() * 0.5, 0.207),
             )
         });
+        let knots = if dog {
+            s.bobtail(body, body_rot)
+        } else {
+            s.cat_tail(center, bounce, root, gather, leap, land)
+        };
+        let mut face = vec4(
+            (1. - s.blink)
+                * (1. - s.happy)
+                * (1. - smooth(0.9, 1.4, s.mouth))
+                * (1. - smooth(0.09, 0.78, sl))
+                * (1. - 0.26 * gather - 0.41 * land)
+                * (1. - 0.28 * hang),
+            0.28 * reach * (1. - land) + 0.12 * dab + s.mouth,
+            s.look * (1. - focus),
+            mix(s.gaze, -0.21, focus),
+        );
+        let tongue = if dog {
+            let pant = 0.49 + 0.15 * w + 0.11 * (s.beat * 21.67).sin() * s.happy;
+            face.y = face.y.max(pant * (1. - sl) * (1. - curl) * (1. - hang));
+            let open = face.y.min(1.4);
+            let tip = vec3(0., -0.525 - 0.13 * open, 1.17 - 0.18 * open);
+            Some(Part::new(
+                h + head.axes * tip,
+                head.axes,
+                vec3(0.145, 0.155, 0.066) * smooth(0., 0.36, open).max(0.01),
+            ))
+        } else {
+            None
+        };
+        let mut rig = Self {
+            body,
+            head,
+            nose,
+            tongue,
+            ears,
+            paws,
+            legs,
+            knots,
+            tail_width: if dog {
+                1.05 + 0.18 * s.puff
+            } else {
+                1. + 0.148 * lo + 0.212 * sl + 0.75 * s.puff
+            },
+            face,
+            leap: leap.max((s.hop * 1.6).min(1.)).max(hang),
+            reach,
+            mood: vec4(s.happy, s.swirl, s.puff, t * 5.),
+        };
+        rig.turn(s, hop);
+        rig
+    }
+    /// Tumble, topple, swing or hop as one solid piece.
+    fn turn(&mut self, s: Pose, hop: f32) {
+        // The horizontal axis that points at the viewer.
+        let facing = Mat3::from_rotation_y(-s.yaw) * Vec3::Z;
+        let sway = s.sway + 0.17 * s.dance * (s.beat * BEAT).sin();
+        let steps = [
+            (Vec3::Y * BALL, Mat3::from_rotation_x(s.spin)),
+            (Vec3::Y * 0.66, Mat3::from_rotation_z(-1.32 * s.flop)),
+            (vec3(0., 0.78, 0.), Mat3::from_axis_angle(facing, s.swing)),
+            (Vec3::ZERO, Mat3::from_axis_angle(facing, sway)),
+        ];
+        for (pivot, m) in steps {
+            if m != Mat3::IDENTITY {
+                self.each(|p| *p = pivot + m * (*p - pivot), m);
+            }
+        }
+        self.each(|p| p.y += hop, Mat3::IDENTITY);
+    }
+    fn each(&mut self, shift: impl Fn(&mut Vec3), m: Mat3) {
+        let single = [&mut self.body, &mut self.head, &mut self.nose];
+        for part in single
+            .into_iter()
+            .chain(&mut self.tongue)
+            .chain(&mut self.ears)
+            .chain(&mut self.paws)
+            .chain(&mut self.legs)
+        {
+            shift(&mut part.center);
+            part.axes = m * part.axes;
+        }
+        self.knots.iter_mut().for_each(shift);
+    }
+    /// Where Mochi is held: the back of the top of its head.
+    pub fn scruff(&self) -> Vec3 {
+        self.head.center + self.head.axes * SCRUFF
+    }
+}
+impl Pose {
+    fn bobtail(self, body: Part, axis: Mat3) -> [Vec3; 7] {
+        let wag =
+            (self.time * 9. + self.phase).sin() * (0.08 + 0.12 * self.happy + 0.09 * self.walk);
+        let wag = wag * (1. - self.sleep);
+        let base = body.center - body.axes.z_axis * 0.84;
+        let lift =
+            0.185 + 0.07 * self.puff - 0.15 * self.loaf - 0.20 * smooth(0.6, 0.99, self.yaw.cos());
+        std::array::from_fn(|i| {
+            let u = i as f32 / 6.;
+            let offset = vec3(wag * u, 0.09 + lift * u * u, -0.32 * u);
+            base + axis * offset * (1. - 0.56 * self.curl - 0.36 * self.hang)
+        })
+    }
+    fn cat_tail(
+        self,
+        center: Vec3,
+        bounce: f32,
+        root: f32,
+        gather: f32,
+        leap: f32,
+        land: f32,
+    ) -> [Vec3; 7] {
+        let s = self;
+        let (t, ph, w, lo, sl, yaw) = (s.time, s.phase, s.walk, s.loaf, s.sleep, s.yaw);
+        let (hang, curl, bow) = (s.hang, s.curl, s.stretch);
+        let sq = yaw.cos().powi(2);
         let delay = (t * 2.43 - 1.).sin() + 0.32 * (t * 3.87).sin();
         let wag = 0.115 * delay + 0.105 * w * (ph - 1.63).sin() - 0.122 * s.lean;
         let droop = -0.16 * gather + 0.115 * w * (ph * 2. - 1.56).sin() - 0.143 * land;
@@ -440,7 +599,7 @@ impl Rig {
             vec3(0.73, 0.08, -0.32),
             vec3(0.75 + 0.04 * delay, 0.25, -0.28),
         ];
-        let knots = std::array::from_fn(|i| {
+        std::array::from_fn(|i| {
             // Stretching lifts the tail high; a fright does too.
             let high = bow.max(s.puff) * i as f32 / 6.;
             standing[i]
@@ -449,72 +608,8 @@ impl Rig {
                 .lerp(wrapped[i], curl)
                 .lerp(dangling[i], hang)
                 + vec3(0., 0.3 * high, 0.)
-        });
-        let face = vec4(
-            (1. - s.blink)
-                * (1. - s.happy)
-                * (1. - smooth(0.9, 1.4, s.mouth))
-                * (1. - smooth(0.09, 0.78, sl))
-                * (1. - 0.26 * gather - 0.41 * land)
-                * (1. - 0.28 * hang),
-            0.28 * reach * (1. - land) + 0.12 * dab + s.mouth,
-            s.look * (1. - focus),
-            mix(s.gaze, -0.21, focus),
-        );
-        let mut rig = Self {
-            body,
-            head,
-            nose,
-            ears,
-            paws,
-            legs,
-            knots,
-            tail_width: 1. + 0.148 * lo + 0.212 * sl + 0.75 * s.puff,
-            face,
-            leap: leap.max((s.hop * 1.6).min(1.)).max(hang),
-            reach,
-            mood: vec4(s.happy, s.swirl, s.puff, t * 5.),
-        };
-        rig.turn(s, hop);
-        rig
+        })
     }
-    /// Tumble, topple, swing or hop as one solid piece.
-    fn turn(&mut self, s: Pose, hop: f32) {
-        // The horizontal axis that points at the viewer.
-        let facing = Mat3::from_rotation_y(-s.yaw) * Vec3::Z;
-        let sway = s.sway + 0.17 * s.dance * (s.beat * BEAT).sin();
-        let steps = [
-            (Vec3::Y * BALL, Mat3::from_rotation_x(s.spin)),
-            (Vec3::Y * 0.66, Mat3::from_rotation_z(-1.32 * s.flop)),
-            (vec3(0., 0.78, 0.), Mat3::from_axis_angle(facing, s.swing)),
-            (Vec3::ZERO, Mat3::from_axis_angle(facing, sway)),
-        ];
-        for (pivot, m) in steps {
-            if m != Mat3::IDENTITY {
-                self.each(|p| *p = pivot + m * (*p - pivot), m);
-            }
-        }
-        self.each(|p| p.y += hop, Mat3::IDENTITY);
-    }
-    fn each(&mut self, shift: impl Fn(&mut Vec3), m: Mat3) {
-        let single = [&mut self.body, &mut self.head, &mut self.nose];
-        for part in single
-            .into_iter()
-            .chain(&mut self.ears)
-            .chain(&mut self.paws)
-            .chain(&mut self.legs)
-        {
-            shift(&mut part.center);
-            part.axes = m * part.axes;
-        }
-        self.knots.iter_mut().for_each(shift);
-    }
-    /// Where Mochi is held: the back of the top of its head.
-    pub fn scruff(&self) -> Vec3 {
-        self.head.center + self.head.axes * SCRUFF
-    }
-}
-impl Pose {
     /// Hearts, notes, stars and snores, each a function of time alone.
     pub fn marks(self) -> impl Iterator<Item = Mark> {
         let head = Rig::new(self).head.center;

@@ -1,5 +1,5 @@
 //! Situations from real use that once looked wrong.
-use mochi_core::{Act, Cat, Rig, Vec2};
+use mochi_core::{Act, Cat, Pet, Rig, Vec2};
 
 const DESK: [f32; 4] = [0., 0., 1920., 1040.];
 
@@ -105,10 +105,18 @@ fn only_a_slow_stroke_counts_as_petting() {
 
 #[test]
 fn moving_the_dot_during_a_roll_never_makes_mochi_leap() {
+    check_moving_roll(Pet::Cat);
+}
+#[test]
+fn moving_the_dot_during_a_roll_never_makes_corgi_leap() {
+    check_moving_roll(Pet::Corgi);
+}
+fn check_moving_roll(pet: Pet) {
     for x in (800..=1150).step_by(25) {
         for y in (380..=550).step_by(17) {
             for wait in [0.1, 0.17, 0.4] {
                 let mut s = Scene::new(60.);
+                s.cat.set_pet(pet);
                 s.cat.wheel(-1.);
                 s.rest(wait);
                 s.go(Vec2::new(x as f32, y as f32), 0.33, false);
@@ -120,6 +128,7 @@ fn moving_the_dot_during_a_roll_never_makes_mochi_leap() {
     }
     // Gone far away: Mochi gets going before it gets fast.
     let mut s = Scene::new(60.);
+    s.cat.set_pet(pet);
     s.cat.wheel(-1.);
     s.rest(0.25);
     s.go(Vec2::new(1600., 350.), 0.25, false);
@@ -241,10 +250,18 @@ fn only_a_press_held_next_to_mochi_and_then_dragged_picks_it_up() {
 
 #[test]
 fn every_somersault_is_finished_before_the_next_one_starts() {
+    check_rolls(Pet::Cat);
+}
+#[test]
+fn corgi_finishes_each_somersault_before_the_next_one_starts() {
+    check_rolls(Pet::Corgi);
+}
+fn check_rolls(pet: Pet) {
     for hz in [30., 60., 144.] {
         // Seconds between notches: slow reading up to a spinning wheel.
         for gap in [0.5, 0.2, 0.05, 0.01] {
             let mut s = Scene::new(hz);
+            s.cat.set_pet(pet);
             let (mut rolls, mut last, mut next) = (0, None, 0.);
             let mut before = s.cat.frame().pose;
             let mut was = None;
@@ -278,6 +295,7 @@ fn every_somersault_is_finished_before_the_next_one_starts() {
         }
         // The hand leaves: finish the somersault on the way.
         let mut s = Scene::new(hz);
+        s.cat.set_pet(pet);
         s.cat.wheel(-1.);
         s.rest(0.2);
         s.go(s.dot + Vec2::X * 500., 0.3, false);
@@ -309,8 +327,16 @@ fn a_hand_coming_straight_at_mochi_does_not_make_it_snap() {
 
 #[test]
 fn feet_on_the_floor_mostly_stay_where_they_are() {
+    check_steps(Pet::Cat);
+}
+#[test]
+fn corgi_feet_on_the_floor_mostly_stay_where_they_are() {
+    check_steps(Pet::Corgi);
+}
+fn check_steps(pet: Pet) {
     for (speed, most) in [(60., 0.2), (300., 0.35), (600., 0.45)] {
         let mut s = Scene::new(60.);
+        s.cat.set_pet(pet);
         s.go(Vec2::new(300., 500.), 0.5, true);
         s.rest(1.);
         s.go(Vec2::new(900., 500.), 600. / speed, false);
@@ -377,12 +403,20 @@ fn a_new_work_area_moves_mochi_without_a_jump() {
 
 #[test]
 fn mochi_keeps_up_with_the_hand_while_it_somersaults() {
+    check_rolling_speed(Pet::Cat);
+}
+#[test]
+fn corgi_keeps_up_with_the_hand_while_it_somersaults() {
+    check_rolling_speed(Pet::Corgi);
+}
+fn check_rolling_speed(pet: Pet) {
     for hz in [30., 60., 144.] {
         for speed in [150., 500., 1100.] {
             for i in 0..8 {
                 // The same way with and without scrolling.
                 let run = |scroll: bool| {
                     let mut s = Scene::new(hz);
+                    s.cat.set_pet(pet);
                     s.cat.layout(48., 14., [-4000., -4000., 5000., 5000.]);
                     s.rest(1.);
                     let (mut far, mut turns, mut before) = (0f32, 0, 0.);

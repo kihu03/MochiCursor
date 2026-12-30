@@ -179,7 +179,10 @@ pub fn run(options: Options) -> Result<()> {
 
 fn desktop(options: Options) -> Result<()> {
     let mut settings = if options.demo {
-        Settings::default()
+        Settings {
+            pet: options.demo_pet,
+            ..Settings::default()
+        }
     } else {
         settings::load()
     };

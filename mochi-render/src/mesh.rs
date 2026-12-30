@@ -1,6 +1,6 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{Vec3, vec3};
-use mochi_core::Rig;
+use mochi_core::{Pet, Rig};
 use std::{
     f32::consts::{PI, TAU},
     ops::Range,
@@ -17,7 +17,9 @@ pub struct Vertex {
 pub struct Mesh {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
-    pub batches: Vec<(Range<u32>, Range<u32>)>,
+    batches: Vec<(Range<u32>, Range<u32>)>,
+    cat: Range<usize>,
+    corgi: Range<usize>,
     pub tail: usize,
 }
 fn bell(x: f32) -> f32 {
@@ -96,6 +98,8 @@ impl Mesh {
             vertices: vec![],
             indices: vec![],
             batches: vec![],
+            cat: 0..0,
+            corgi: 0..0,
             tail: 0,
         };
         mesh.ball(0..1, 64, 48, |x, y, z| {
@@ -140,6 +144,27 @@ impl Mesh {
                 [-0.294, -0.06],
             ],
         ];
+        mesh.ears(edge, vec3(0.012, 0.068, 0.), 0.44);
+        mesh.cat = 0..mesh.batches.len();
+        mesh.corgi();
+        mesh.corgi = mesh.cat.end..mesh.batches.len();
+        mesh.ball(4..5, 32, 18, |x, y, z| vec3(x * (1. + 0.39 * y), y, z));
+        mesh.ball(5..9, 28, 20, |x, y, z| {
+            vec3(x * (1. + 0.12 * y), y, z * (1. + 0.12 * y))
+        });
+        mesh.ball(9..13, 48, 28, |x, y, z| {
+            let toes = bell((x.abs() - 0.31) / 0.063) * bell((y + 0.12) / 0.59);
+            vec3(
+                x,
+                y * (1.12 - 0.12 * y * y),
+                z * if z > 0. { 1. - 0.135 * toes } else { 1. },
+            )
+        });
+        mesh.tail = mesh.vertices.len();
+        mesh.surface(13..14, 22, 46, true, |_, _, _| (Vec3::ZERO, [0., 0.]));
+        mesh
+    }
+    fn ears(&mut self, edge: [[[f32; 2]; 4]; 3], pivot: Vec3, height: f32) {
         let lip = [
             [0.001, 0.032],
             [0.24, 0.038],
@@ -160,32 +185,57 @@ impl Mesh {
             [0.22, -0.162],
             [0.001, -0.168],
         ];
-        mesh.surface(2..4, 72, lip.len() - 1, true, |u, _, j| {
+        self.surface(2..4, 72, lip.len() - 1, true, |u, _, j| {
             let [r, z] = lip[j];
             let k = ((u * 3.) as usize).min(2);
             let [a, b, c, d] = edge[k].map(|[x, y]| vec3(x, y, 0.));
             let p = cubic(a, b, c, d, u * 3. - k as f32);
-            let h = 0.068 + (p.y - 0.068) * r;
+            let h = pivot.y + (p.y - pivot.y) * r;
             (
-                vec3(0.012 + (p.x - 0.012) * r, h, z - 0.19 * h),
-                [if j < 10 { r } else { 2. - r }, (h + 0.09) / 0.44],
+                vec3(pivot.x + (p.x - pivot.x) * r, h, z - 0.19 * h),
+                [if j < 10 { r } else { 2. - r }, (h + 0.09) / height],
             )
         });
-        mesh.ball(4..5, 32, 18, |x, y, z| vec3(x * (1. + 0.39 * y), y, z));
-        mesh.ball(5..9, 28, 20, |x, y, z| {
-            vec3(x * (1. + 0.12 * y), y, z * (1. + 0.12 * y))
-        });
-        mesh.ball(9..13, 48, 28, |x, y, z| {
-            let toes = bell((x.abs() - 0.31) / 0.063) * bell((y + 0.12) / 0.59);
+    }
+    fn corgi(&mut self) {
+        // A long barrel with rounded haunches on either side of the bobtail.
+        self.ball(0..1, 72, 48, |x, y, z| {
+            let rump = bell((x.abs() - 0.37) / 0.31) * bell((y + 0.2) / 0.59);
             vec3(
-                x,
-                y * (1.12 - 0.12 * y * y),
-                z * if z > 0. { 1. - 0.135 * toes } else { 1. },
+                x * (1. + 0.32 * z * z - 0.06 * y),
+                y * (1. + 0.31 * z * z),
+                z * (1. + 0.075 * rump * (-z).max(0.)),
             )
         });
-        mesh.tail = mesh.vertices.len();
-        mesh.surface(13..14, 22, 46, true, |_, _, _| (Vec3::ZERO, [0., 0.]));
-        mesh
+        self.ball(1..2, 128, 84, |x, y, z| {
+            let cheek = bell((y + 0.36) / 0.34);
+            let snout = bell((x / 0.406).powi(2)) * bell((y + 0.40) / 0.37);
+            let socket = bell((x.abs() - 0.48) / 0.21) * bell((y + 0.05) / 0.23);
+            vec3(
+                x * (1. + 0.105 * cheek - 0.02 * y),
+                y * (1.07 - 0.07 * y * y),
+                z * (1. + 0.04 * cheek + z.max(0.) * (0.39 * snout - 0.045 * socket)),
+            )
+        });
+        self.ears(
+            [
+                [[-0.28, 0.01], [-0.27, -0.17], [0.20, -0.18], [0.27, 0.02]],
+                [[0.27, 0.02], [0.34, 0.22], [0.31, 0.59], [0.19, 0.61]],
+                [[0.19, 0.61], [0.07, 0.63], [-0.29, 0.19], [-0.28, 0.01]],
+            ],
+            vec3(0.043, 0.205, 0.),
+            0.7,
+        );
+        self.ball(14..15, 28, 18, |x, y, z| vec3(x, y, z - 0.32 * y * y));
+    }
+    pub fn batches(&self, pet: Pet) -> impl Iterator<Item = &(Range<u32>, Range<u32>)> {
+        let parts = match pet {
+            Pet::Cat => &self.cat,
+            Pet::Corgi => &self.corgi,
+        };
+        self.batches[parts.clone()]
+            .iter()
+            .chain(&self.batches[self.corgi.end..])
     }
     // Parallel transport keeps the rings smooth through tight bends and the sleeping curl.
     pub fn update_tail(&mut self, rig: &Rig) -> [Vec3; 4] {

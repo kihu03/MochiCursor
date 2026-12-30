@@ -1,5 +1,15 @@
 use serde::{Deserialize, Serialize};
 
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Pet {
+    #[default]
+    Cat,
+    Corgi,
+}
+impl Pet {
+    pub const ALL: [Self; 2] = [Self::Cat, Self::Corgi];
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(u8)]
 pub enum Coat {
@@ -37,6 +47,7 @@ impl Size {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
+    pub pet: Pet,
     pub coat: Coat,
     pub size: Size,
     pub outline: bool,
@@ -47,6 +58,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            pet: Pet::Cat,
             coat: Coat::Ginger,
             size: Size::Medium,
             outline: false,

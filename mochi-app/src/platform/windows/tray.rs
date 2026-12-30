@@ -1,5 +1,5 @@
 use super::*;
-use mochi_core::{Coat, Size};
+use mochi_core::{Coat, Pet, Size};
 use windows_sys::Win32::UI::{Input::KeyboardAndMouse::*, Shell::*};
 
 pub const PAUSE: i32 = 1;
@@ -9,6 +9,8 @@ pub const LASER: i32 = 3;
 pub const OUTLINE: i32 = 4;
 pub const START: i32 = 5;
 pub const SOUND: i32 = 6;
+const CAT: i32 = 7;
+const CORGI: i32 = 8;
 pub const COATS: i32 = 10;
 pub const SIZES: i32 = 20;
 pub const RESTART: u32 = WM_APP + 4;
@@ -28,6 +30,8 @@ fn hotkey(owner: HWND, id: i32, key: char) -> String {
 }
 pub fn choose(s: &mut Settings, id: i32) {
     match id {
+        CAT => s.pet = Pet::Cat,
+        CORGI => s.pet = Pet::Corgi,
         LASER => s.laser = !s.laser,
         OUTLINE => s.outline = !s.outline,
         START => s.startup = !s.startup,
@@ -123,7 +127,7 @@ impl Tray {
             hIcon: icon,
             ..Default::default()
         };
-        let tip = wide("Mochi · Mèo đuổi đốm laser");
+        let tip = wide("MochiCursor · Thú cưng đuổi đốm laser");
         data.szTip[..tip.len()].copy_from_slice(&tip);
         let tray = Self {
             data,
@@ -149,14 +153,20 @@ impl Tray {
         };
         m.item(PAUSE, &format!("{action}\t{}", self.pause_key), false)?;
         m.separator()?;
-        let colors = Menu::new()?;
-        for (i, label) in ["Kem", "Cam vằn", "Tam thể", "Xám", "Đen"]
-            .iter()
-            .enumerate()
-        {
-            colors.item(COATS + i as i32, label, s.coat == Coat::ALL[i])?;
+        let pets = Menu::new()?;
+        pets.item(CAT, "Mèo Mochi", s.pet == Pet::Cat)?;
+        pets.item(CORGI, "Chó Corgi", s.pet == Pet::Corgi)?;
+        m.sub("Thú cưng", pets)?;
+        if s.pet == Pet::Cat {
+            let colors = Menu::new()?;
+            for (i, label) in ["Kem", "Cam vằn", "Tam thể", "Xám", "Đen"]
+                .iter()
+                .enumerate()
+            {
+                colors.item(COATS + i as i32, label, s.coat == Coat::ALL[i])?;
+            }
+            m.sub("Màu lông", colors)?;
         }
-        m.sub("Màu lông", colors)?;
         let sizes = Menu::new()?;
         for (i, label) in ["Nhỏ", "Vừa", "Lớn"].iter().enumerate() {
             sizes.item(SIZES + i as i32, label, s.size == Size::ALL[i])?;
@@ -216,6 +226,18 @@ mod tests {
         for (i, coat) in Coat::ALL.into_iter().enumerate() {
             assert_eq!(after(COATS + i as i32), Settings { coat, ..base });
         }
+        let mut s = after(COATS + 2);
+        choose(&mut s, CORGI);
+        assert_eq!(
+            s,
+            Settings {
+                pet: Pet::Corgi,
+                coat: Coat::Calico,
+                ..base
+            }
+        );
+        choose(&mut s, CAT);
+        assert_eq!(s, after(COATS + 2));
         for (i, size) in Size::ALL.into_iter().enumerate() {
             assert_eq!(after(SIZES + i as i32), Settings { size, ..base });
         }

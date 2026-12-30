@@ -5,7 +5,7 @@ mod sheets;
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
 use mesh::{Mesh, Vertex};
-use mochi_core::{Coat, Pose, Rig};
+use mochi_core::{Coat, Pet, Pose, Rig};
 pub use sheets::{laser, render_sheet};
 use std::{borrow::Cow, error::Error};
 use wgpu::{self as gpu, util::DeviceExt};
@@ -14,12 +14,13 @@ pub type Result<T> = std::result::Result<T, Box<dyn Error>>;
 pub const SPAN: f32 = 1.93;
 const DEPTH: gpu::TextureFormat = gpu::TextureFormat::Depth24Plus;
 const FORMAT: gpu::TextureFormat = gpu::TextureFormat::Bgra8Unorm;
-const COLORS: [[u32; 4]; 5] = [
+const COLORS: [[u32; 4]; 6] = [
     [0xffebd0, 0xf4c798, 0xfff9ed, 0x60b7ca],
     [0xffb161, 0xdd6d37, 0xfff6e6, 0x8fc9a7],
     [0xffab5b, 0x514350, 0xfff6e9, 0xdfa049],
     [0xa3aabe, 0x6b738f, 0xfff8f2, 0x83d3e5],
     [0x403c50, 0x292736, 0x655b6a, 0xffc058],
+    [0xef873e, 0xbb4e24, 0xfff9eb, 0xc87938],
 ];
 fn color(c: u32) -> [f32; 4] {
     [
@@ -39,8 +40,8 @@ pub struct Style {
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Scene {
     camera: [[f32; 4]; 4],
-    pieces: [[[f32; 4]; 4]; 14],
-    meta: [[f32; 4]; 14],
+    pieces: [[[f32; 4]; 4]; 15],
+    meta: [[f32; 4]; 15],
     block: [[f32; 4]; 10],
     colors: [[f32; 4]; 4],
     face: [f32; 4],
@@ -55,15 +56,19 @@ impl Scene {
     fn new(mesh: &mut Mesh, pose: Pose, style: Style, span: f32, cy: f32, side: u32) -> Self {
         let r = Rig::new(pose);
         let tail = mesh.update_tail(&r);
+        let coat = match pose.pet {
+            Pet::Cat => style.coat as usize,
+            Pet::Corgi => 5,
+        };
         let mut s = Scene::zeroed();
         s.camera = Mat4::from_mat3(pose.view()).to_cols_array_2d();
         s.params = [
             span,
             cy,
-            style.coat as u8 as f32,
+            coat as f32,
             if style.outline { 0.03 / span } else { 0. },
         ];
-        s.colors = COLORS[style.coat as usize].map(color);
+        s.colors = COLORS[coat].map(color);
         s.face = r.face.into();
         s.mood = r.mood.into();
         let middle = pose.project(Vec3::Y * cy);
@@ -86,6 +91,9 @@ impl Scene {
         part(2, r.ears[0], 5., -1., 0.);
         part(3, r.ears[1], 5., 1., 0.);
         part(4, r.nose, 6., 0., 0.);
+        if let Some(tongue) = r.tongue {
+            part(14, tongue, 7., 0., 0.);
+        }
         for i in 0..4 {
             part(5 + i, r.legs[i], 2., 0., 0.);
             part(9 + i, r.paws[i], 3., 0., if i < 2 { r.reach } else { 0. });
@@ -406,7 +414,7 @@ impl Renderer {
                 pass.set_bind_group(0, &self.group, &[]);
                 pass.set_vertex_buffer(0, self.vertices.slice(..));
                 pass.set_index_buffer(self.indices.slice(..), gpu::IndexFormat::Uint32);
-                for (indices, parts) in &self.mesh.batches {
+                for (indices, parts) in self.mesh.batches(pose.pet) {
                     pass.draw_indexed(indices.clone(), 0, parts.clone());
                 }
             } else {

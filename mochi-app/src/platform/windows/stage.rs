@@ -128,7 +128,7 @@ pub fn run(
     };
     let mut pointer = Reader::new(options.demo);
     let speaker = Speaker::new();
-    let mut last_meow: Option<Instant> = None;
+    let mut last_call: Option<Instant> = None;
     let mut overlay = Overlay::new(64)?;
     let mut dot = if options.demo {
         Some(Overlay::new(64)?)
@@ -149,7 +149,13 @@ pub fn run(
     loop {
         loop {
             match commands.try_recv() {
-                Ok(c) => now = c,
+                Ok(c) => {
+                    if now.settings.pet != c.settings.pet {
+                        speaker.stop();
+                        last_call = None;
+                    }
+                    now = c;
+                }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return Ok(()),
             }
@@ -190,6 +196,7 @@ pub fn run(
         let p = hand.at;
         let at = Vec2::new(p.x as f32, p.y as f32);
         let mochi = cat.get_or_insert_with(|| Cat::new(at));
+        mochi.set_pet(now.settings.pet);
         let pose = mochi.frame().pose;
         let still = p.x == last_point.x && p.y == last_point.y && !hand.acts();
         let rest = if !still || mochi.busy() || pose.walk > 0.01 || pose.loaf < 0.99 {
@@ -240,12 +247,13 @@ pub fn run(
         mochi.advance(dt.as_secs_f32());
         for sound in mochi.sounds() {
             // Right clicks are part of work: do not answer every one aloud.
-            let again = last_meow.is_some_and(|t| t.elapsed() < Duration::from_secs(3));
-            if !now.settings.sound || options.demo || sound == Sound::Meow && again {
+            let call = matches!(sound, Sound::Meow | Sound::Bark);
+            let again = last_call.is_some_and(|t| t.elapsed() < Duration::from_secs(3));
+            if !now.settings.sound || options.demo || call && again {
                 continue;
             }
-            if sound == Sound::Meow {
-                last_meow = Some(Instant::now());
+            if call {
+                last_call = Some(Instant::now());
             }
             speaker.play(sound);
         }

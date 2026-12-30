@@ -18,6 +18,7 @@ fn main() -> mochi_render::Result<()> {
             }
             "--restore-cursor" => return platform::restore_cursor(),
             "--demo" => options.demo = true,
+            "--corgi" if options.demo => options.demo_pet = mochi_core::Pet::Corgi,
             "--seconds" => {
                 let value = args.next().ok_or("missing number of seconds")?;
                 options.seconds = Some(value.to_str().unwrap_or_default().parse()?);
