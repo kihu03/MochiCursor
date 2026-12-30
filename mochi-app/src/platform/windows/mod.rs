@@ -203,6 +203,7 @@ fn desktop(options: Options) -> Result<()> {
     let mut settings = if options.demo {
         Settings {
             roam: options.roam,
+            pet: options.demo_pet,
             ..Settings::default()
         }
     } else {

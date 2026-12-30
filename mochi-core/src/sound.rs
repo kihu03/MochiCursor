@@ -8,16 +8,27 @@ const RATE: f32 = 22050.;
 pub enum Sound {
     Meow,
     Purr,
+    Bark,
+    Pant,
     Pop,
     Dizzy,
 }
 impl Sound {
-    pub const ALL: [Self; 4] = [Self::Meow, Self::Purr, Self::Pop, Self::Dizzy];
+    pub const ALL: [Self; 6] = [
+        Self::Meow,
+        Self::Purr,
+        Self::Bark,
+        Self::Pant,
+        Self::Pop,
+        Self::Dizzy,
+    ];
     /// Mono 16-bit PCM.
     pub fn wav(self) -> Vec<u8> {
         let (samples, gain) = match self {
             Self::Meow => (meow(), 0.32),
             Self::Purr => (purr(), 0.45),
+            Self::Bark => (bark(), 0.31),
+            Self::Pant => (pant(), 0.24),
             Self::Pop => (pop(), 0.3),
             Self::Dizzy => (dizzy(), 0.22),
         };
@@ -84,17 +95,41 @@ fn meow() -> Vec<f32> {
         (sum * 0.55).tanh() * (u * 3.2).min(PI * 0.5).sin()
     })
 }
+fn noise(seed: &mut u32) -> f32 {
+    *seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+    (*seed >> 8) as f32 / (1 << 23) as f32 - 1.
+}
 /// A soft flutter of about 25 beats a second that breathes in and out.
 fn purr() -> Vec<f32> {
     let (mut seed, mut low, mut lower) = (12345u32, 0., 0.);
     synth(1.35, (0.1, 0.25), |t| {
-        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-        let noise = (seed >> 8) as f32 / (1 << 23) as f32 - 1.;
-        let raw = 0.65 * (1.6 * (-14. * (t * 25.5).fract()).exp() - 0.2) + 0.35 * noise;
+        let raw = 0.65 * (1.6 * (-14. * (t * 25.5).fract()).exp() - 0.2) + 0.35 * noise(&mut seed);
         let a = 1. - (-TAU * 520. / RATE).exp();
         low += a * (raw - low);
         lower += a * (low - lower);
         (lower * 2.2).tanh() * (0.65 + 0.35 * (TAU * 1.6 * t).sin())
+    })
+}
+/// A little "ruff": a sharp attack, rough harmonics, then a breathy release.
+fn bark() -> Vec<f32> {
+    let (mut phase, mut seed, mut air) = (0., 735u32, 0.);
+    synth(0.24, (0.009, 0.12), |t| {
+        air += 0.48 * (noise(&mut seed) - air);
+        let pitch = 215. + 182. * (-((t - 0.045) / 0.055).powi(2)).exp();
+        phase += TAU * pitch * (1. + 0.16 * air) / RATE;
+        let voice = phase.sin() + 0.81 * (2. * phase).sin() + 0.38 * (4. * phase).sin();
+        let rasp = 0.73 + 0.27 * (0.5 * phase).sin();
+        (voice * rasp * (-9. * t).exp() + 0.42 * air).tanh()
+    })
+}
+/// Three short, soft puffs of filtered air.
+fn pant() -> Vec<f32> {
+    let (mut seed, mut low, mut high) = (31337u32, 0., 0.);
+    synth(0.87, (0.03, 0.13), |t| {
+        let puff = (-((t % 0.29 - 0.09) / 0.068).powi(2)).exp();
+        high += (0.32 + 0.15 * puff) * (noise(&mut seed) - high);
+        low += 0.14 * (high - low);
+        (1.5 * (high - low) + 0.16 * (TAU * 285. * t).sin()) * puff
     })
 }
 fn pop() -> Vec<f32> {

@@ -1,9 +1,16 @@
-use mochi_core::{Coat, Pose};
+use mochi_core::{Coat, Pet, Pose};
 use mochi_render::{Renderer, SPAN, Style};
 
-/// The overlay is exactly this square, so any ink on its border is a cut-off cat.
+/// The overlay is exactly this square, so ink on its border means a clipped pet.
 #[test]
 fn no_pose_reaches_the_edge_of_the_overlay() {
+    check_bounds(Pet::Cat);
+}
+#[test]
+fn no_corgi_pose_reaches_the_edge_of_the_overlay() {
+    check_bounds(Pet::Corgi);
+}
+fn check_bounds(pet: Pet) {
     let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
     let side = 200usize;
     let mut image = vec![0; 4 * side * side];
@@ -11,6 +18,7 @@ fn no_pose_reaches_the_edge_of_the_overlay() {
     for i in 0..16 {
         let yaw = i as f32 * std::f32::consts::FRAC_PI_8 - std::f32::consts::PI;
         let base = Pose {
+            pet,
             yaw,
             time: 1.7,
             ..Pose::default()
@@ -29,6 +37,23 @@ fn no_pose_reaches_the_edge_of_the_overlay() {
         ];
         for k in 0..4 {
             let phase = k as f32 * 1.57;
+            poses.push((
+                "run",
+                Pose {
+                    walk: 1.,
+                    run: 1.,
+                    phase,
+                    ..base
+                },
+            ));
+            poses.push((
+                "tap",
+                Pose {
+                    tap: Some(0.1 * k as f32),
+                    aim: mochi_core::Vec3::new(0.35, 0.18, 1.45),
+                    ..base
+                },
+            ));
             poses.push((
                 "walk",
                 Pose {

@@ -1,19 +1,21 @@
 # MochiCursor
 
-A small 3D cat that lives on your desktop and chases the mouse pointer, which becomes a red laser dot. Written in Rust with wgpu. Windows 10/11 for now.
+A small 3D cat or Corgi that lives on your desktop and chases the mouse pointer, which becomes a red laser dot. Written in Rust with wgpu. Windows 10/11 for now.
 
 ## Use
 
-Run `dist/MochiCursor.exe`. Mochi runs right behind the dot without ever covering it, pounces at your clicks or taps them with a paw when they are close, and lies down and sleeps when you stop. It also has tricks:
+Run `dist/MochiCursor.exe`. Right-click the tray icon and open **Thú cưng** to switch between **Mèo Mochi** (the default) and **Chó Corgi**. The red-and-white Corgi has a fixed coat. Mochi's coat menu and your previous colour come back when you switch back.
 
-- Press next to Mochi, hold for a moment, then drag: the dot lifts it by the scruff. Let go and it drops.
-- Stroke its head slowly, or press the middle button: it purrs.
-- Right-click: it meows. Volume keys: it dances. Wheel: it somersaults, one after another while you scroll, and keeps up with the dot.
-- Shake the mouse: it gets dizzy. Click while it sleeps: it jumps up.
+Both pets chase the dot, pounce at clicks, tap nearby targets with a paw, then lie down and sleep when you stop.
 
-With "Đi lại tự do" in the tray menu Mochi goes its own way: it walks about, rests and sometimes visits the pointer. Drag it to put it somewhere else, click to poke it, shake it while it hangs to make it dizzy. The other tricks work with the pointer on Mochi.
+- Press next to your pet, hold for a moment, then drag to lift it by the scruff. Let go and it drops.
+- Stroke its head slowly or press the middle button to hear Mochi purr or the Corgi pant.
+- Right-click for a meow or a bark. Press a volume key to dance. Scroll to somersault while chasing the dot.
+- Shake the mouse to make your pet dizzy. Click while it sleeps to startle it awake.
 
-The overlay never takes focus. It takes clicks only while Mochi goes its own way, and only on Mochi itself.
+With "Đi lại tự do" in the tray menu your pet goes its own way: it walks about, rests and sometimes visits the pointer. Drag it to put it somewhere else, click to poke it, shake it while it hangs to make it dizzy. The other tricks work with the pointer on the pet.
+
+The overlay never takes focus. It takes clicks only while the pet goes its own way, and only on the pet itself.
 
 Right-click the tray icon for roaming, coat, size, white outline, laser dot, sound, start with Windows, pause and quit.
 
@@ -36,6 +38,8 @@ This only happens if the program is killed. Start it again, or run `MochiCursor.
 - `mochi-render`: draws a pose into a premultiplied BGRA image.
 - `mochi-app`: the program. Everything Windows-specific is in `src/platform/windows`. Another desktop adds a sibling module with `run` and `restore_cursor`.
 
-Useful switches: `--demo` uses a scripted pointer and leaves the real cursor and settings alone, `--roam` lets the demo's Mochi go its own way, `--seconds N` quits by itself, and `--render out.png headings|poses|tricks|coats|laser|overview` writes a test sheet. `scripts/probe.py` watches a run from outside.
+Use `--demo` or `--demo --corgi` for a scripted pointer that leaves the real cursor and settings alone. Add `--roam` to let the pet go its own way and `--seconds N` to quit automatically. `scripts/probe.py` watches a run from outside.
+
+`--render out.png headings|poses|tricks|coats|laser|overview` writes a test sheet. Prefix `headings`, `poses`, `tricks` or `overview` with `corgi-` for the dog. Use `real-size` to compare both pets at 36, 48 and 64 pixels per unit on light and dark backgrounds.
 
 Decisions are in `docs/adr`. The earlier 2D C# version is on branch `main`.

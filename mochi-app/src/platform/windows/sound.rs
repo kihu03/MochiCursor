@@ -25,11 +25,14 @@ impl Speaker {
             }
         }
     }
-}
-impl Drop for Speaker {
-    fn drop(&mut self) {
+    pub fn stop(&self) {
         unsafe {
             PlaySoundW(null(), null_mut(), 0);
         }
+    }
+}
+impl Drop for Speaker {
+    fn drop(&mut self) {
+        self.stop();
     }
 }

@@ -11,7 +11,7 @@ use outline::Outline;
 use rig::{BALL, foot, lead, pulse, rear, smooth, stride};
 pub use rig::{Mark, Part, Rig, Sign};
 use roam::Roam;
-pub use settings::{Coat, Settings, Size};
+pub use settings::{Coat, Pet, Settings, Size};
 pub use sound::Sound;
 use std::f32::consts::{PI, TAU};
 pub use trick::Act;
@@ -45,6 +45,7 @@ const POUNCE: f32 = 1.8;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Pose {
+    pub pet: Pet,
     pub yaw: f32,
     pub walk: f32,
     pub loaf: f32,
@@ -177,6 +178,9 @@ impl Cat {
             roam: Roam::default(),
         }
     }
+    pub fn set_pet(&mut self, pet: Pet) {
+        self.frame.pose.pet = pet;
+    }
     pub fn frame(&self) -> Frame {
         let mut f = self.frame;
         if let Some(p) = &self.strike {
@@ -244,7 +248,9 @@ impl Cat {
             origin,
             ..self.frame()
         };
-        Outline::new(frame, self.radius)
+        // The scruff can touch the glow around the dot.
+        let held = frame.pose.pet == Pet::Corgi && self.act() == Some(Act::Hang);
+        Outline::new(frame, if held { 0.5 * self.radius } else { self.radius })
     }
     /// How far an `outline` drawn at `origin` and already `moved` must go to
     /// cover neither the dot nor the short way the hand is about to take it,
@@ -264,10 +270,19 @@ impl Cat {
         }
         moved
     }
+    /// Where to `put` the pet. It keeps clear of the dot as far as that is
+    /// `real`.
+    fn place(&self, origin: Vec2, touch: bool) -> Vec2 {
+        let real = if touch { 0. } else { self.real() };
+        if real == 0. || real == 1. {
+            return self.put(origin, real == 0.);
+        }
+        self.put(origin, true).lerp(self.put(origin, false), real)
+    }
     /// The nearest place to `origin` where the present pose is completely on
     /// the screen and off the dot, unless they may `touch`. The dot wins if
     /// there is no such place.
-    fn place(&self, origin: Vec2, touch: bool) -> Vec2 {
+    fn put(&self, origin: Vec2, touch: bool) -> Vec2 {
         let outline = self.outline(origin);
         let [left, top, right, bottom] = self.area;
         let fit = |moved: Vec2| {
@@ -295,6 +310,16 @@ impl Cat {
         if self.tricks.touch {
             return next;
         }
+        self.circle(last, next, dt)
+    }
+    /// How far to the side of the dot the pet stands, in its units.
+    fn berth(&self) -> f32 {
+        match self.frame.pose.pet {
+            Pet::Cat => REACH,
+            Pet::Corgi => 1.27,
+        }
+    }
+    fn circle(&self, last: Vec2, next: Vec2, dt: f32) -> Vec2 {
         let center = self.dot - (self.middle() - self.frame.origin);
         let (a, b) = (last - center, next - center);
         let turn = a.perp_dot(b).atan2(a.dot(b));
@@ -313,6 +338,7 @@ impl Cat {
         // A little slack lets the dot wander without dragging Mochi along.
         const NEAR: f32 = 0.88;
         let px = self.frame.pixels;
+        let reach = self.berth();
         let [left, top, right, bottom] = self.area;
         let inside_x = |x: f32| x.min(right - BODY.x * px).max(left + BODY.x * px);
         // Scale the outline to a unit circle; its lower part is flatter.
@@ -320,7 +346,7 @@ impl Cat {
         let round = |p: Vec2| {
             let d = (p - self.dot) / px;
             let y = d.y - CHEST;
-            Vec2::new(d.x / REACH, y / tall(y))
+            Vec2::new(d.x / reach, y / tall(y))
         };
         let u = round(from);
         let r = u.length();
@@ -329,13 +355,13 @@ impl Cat {
         } else {
             u * (r.clamp(NEAR, 1.) / r)
         };
-        let goal = self.dot + Vec2::new(u.x * REACH, u.y * tall(u.y) + CHEST) * px;
+        let goal = self.dot + Vec2::new(u.x * reach, u.y * tall(u.y) + CHEST) * px;
         let mut at = Vec2::new(inside_x(goal.x), goal.y.min(bottom).max(top + BODY.y * px));
         // Held back by the edge of the screen, step sideways off the dot.
         let v = round(at);
         if v.length() < NEAR - 0.001 {
             let side = if v.x < 0. { -1. } else { 1. };
-            let x = side * (NEAR * NEAR - v.y * v.y).sqrt() * REACH * px;
+            let x = side * (NEAR * NEAR - v.y * v.y).sqrt() * reach * px;
             at.x = inside_x(self.dot.x + x);
         }
         at
@@ -397,6 +423,7 @@ impl Cat {
             yaw = delta.x.signum() * (low + high) * 0.5;
         }
         let hit = Pose {
+            pet: self.frame.pose.pet,
             yaw,
             jump: Some(0.5),
             ..Pose::default()
@@ -681,7 +708,12 @@ impl Cat {
             if self.idle > 6.15 { 2.45 } else { 11. },
             dt,
         );
-        let rate = PURSUIT * smooth(-0.06, 0.22, self.free_for);
+        let pursuit = if f.pose.pet == Pet::Corgi {
+            17.5
+        } else {
+            PURSUIT
+        };
+        let rate = pursuit * smooth(-0.06, 0.22, self.free_for);
         self.speed = distance * rate;
         if distance > 0.05 || tapping.is_some() {
             f.origin += v * (1. - (-rate * dt).exp());

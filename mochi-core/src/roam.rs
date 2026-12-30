@@ -77,6 +77,14 @@ impl Cat {
     pub(super) fn roaming(&self) -> bool {
         self.roam.on && self.roam.pace > 0.
     }
+    /// How far the dot counts as one on the screen, from 0 to 1. Nobody sees
+    /// the dot of a pet that goes its own way, except where the hand is.
+    pub(super) fn real(&self) -> f32 {
+        if !self.roam.on {
+            return 1.;
+        }
+        1. - smooth(1., 3., self.dot.distance(self.hand) / self.frame.pixels)
+    }
     /// Take up another dot without noticing any movement.
     pub(super) fn attend(&mut self, dot: Vec2) {
         (self.dot, self.seen) = (dot, dot);
@@ -87,7 +95,7 @@ impl Cat {
     fn aside(&mut self, way: Vec2) {
         let u = way * -0.94;
         let tall = if u.y > 0. { EARS } else { TOE };
-        let at = Vec2::new(u.x * REACH, u.y * tall + CHEST);
+        let at = Vec2::new(u.x * self.berth(), u.y * tall + CHEST);
         self.attend(self.frame.origin - at * self.frame.pixels);
         self.tricks.touch = true;
     }

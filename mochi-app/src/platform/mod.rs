@@ -23,6 +23,7 @@ pub struct Options {
     pub demo: bool,
     /// Let the demo's Mochi go its own way.
     pub roam: bool,
+    pub demo_pet: mochi_core::Pet,
     /// Quit by itself after this many seconds.
     pub seconds: Option<f32>,
 }

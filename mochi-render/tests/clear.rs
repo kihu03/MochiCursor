@@ -1,4 +1,4 @@
-use mochi_core::{Cat, Coat, Pose, Vec2};
+use mochi_core::{Cat, Coat, Pet, Pose, Vec2};
 use mochi_render::{Renderer, SPAN, Style};
 
 const DESK: [f32; 4] = [-1920., 0., 1920., 1040.];
@@ -61,7 +61,7 @@ fn under(gpu: &mut Renderer, image: &mut [u8], cat: &Cat, dot: Vec2, radius: f32
 }
 
 /// Touching frames when the screen shows Mochi `late` frames behind the hand.
-fn play(gpu: &mut Renderer, pixels: f32, seed: u32, late: usize) -> (usize, Vec<String>) {
+fn play(pet: Pet, gpu: &mut Renderer, pixels: f32, seed: u32, late: usize) -> (usize, Vec<String>) {
     let side = (2. * SPAN * pixels) as usize;
     let mut image = vec![0; 4 * side * side];
     let (mut bad, mut frames, mut allowed) = (Vec::new(), 0, 0);
@@ -70,6 +70,7 @@ fn play(gpu: &mut Renderer, pixels: f32, seed: u32, late: usize) -> (usize, Vec<
         at: Vec2::new(0., 520.),
     };
     let mut cat = Cat::new(hand.at);
+    cat.set_pet(pet);
     cat.layout(pixels, 14., DESK);
     for step in 0..64 {
         // Flicks, slow drags straight at Mochi, corners, clicks and long rests.
@@ -118,8 +119,17 @@ fn play(gpu: &mut Renderer, pixels: f32, seed: u32, late: usize) -> (usize, Vec<
 
 #[test]
 fn the_dot_never_touches_mochi() {
+    check_dot(Pet::Cat);
+}
+#[test]
+fn the_dot_never_touches_corgi() {
+    check_dot(Pet::Corgi);
+}
+fn check_dot(pet: Pet) {
     let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
     for (pixels, seed) in [
+        (18., 9),
+        (26., 13),
         (36., 3),
         (48., 7),
         (48., 11),
@@ -129,7 +139,7 @@ fn the_dot_never_touches_mochi() {
         (48., 45),
         (64., 57),
     ] {
-        let (_, bad) = play(&mut gpu, pixels, seed, 0);
+        let (_, bad) = play(pet, &mut gpu, pixels, seed, 0);
         assert!(
             bad.is_empty(),
             "size {pixels}: {} frames, first {:?}",
@@ -143,20 +153,35 @@ fn the_dot_never_touches_mochi() {
 /// Mochi cannot be foreseen, so this is kept rare rather than impossible.
 #[test]
 fn a_late_screen_rarely_shows_a_touch() {
+    check_latency(Pet::Cat);
+}
+#[test]
+fn a_late_screen_rarely_shows_corgi_touching_the_dot() {
+    check_latency(Pet::Corgi);
+}
+fn check_latency(pet: Pet) {
     let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
-    let (frames, bad) = play(&mut gpu, 48., 7, 1);
+    let (frames, bad) = play(pet, &mut gpu, 48., 7, 1);
     println!("{} of {frames} late frames touch", bad.len());
     assert!(bad.len() * 100 < frames, "{} of {frames}", bad.len());
 }
 
 #[test]
 fn rolling_on_the_spot_stays_clear_of_the_dot() {
+    check_roll(Pet::Cat);
+}
+#[test]
+fn corgi_rolling_on_the_spot_stays_clear_of_the_dot() {
+    check_roll(Pet::Corgi);
+}
+fn check_roll(pet: Pet) {
     let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
     let mut bad = Vec::new();
     for pixels in [18., 26., 36., 48., 64.] {
         let side = (2. * SPAN * pixels) as usize;
         let mut image = vec![0; 4 * side * side];
         let mut cat = Cat::new(Vec2::new(0., 520.));
+        cat.set_pet(pet);
         cat.layout(pixels, 14., DESK);
         for i in 0..8 {
             let dot = Vec2::new(0., 520.) + Vec2::from_angle(i as f32 * 0.785) * 300.;
@@ -183,6 +208,13 @@ fn rolling_on_the_spot_stays_clear_of_the_dot() {
 
 #[test]
 fn nothing_covers_the_dot_that_holds_mochi_by_the_scruff() {
+    check_hang(Pet::Cat);
+}
+#[test]
+fn nothing_covers_the_dot_that_holds_corgi_by_the_scruff() {
+    check_hang(Pet::Corgi);
+}
+fn check_hang(pet: Pet) {
     let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
     let mut bad = Vec::new();
     for pixels in [18., 26., 36., 48., 64.] {
@@ -190,6 +222,7 @@ fn nothing_covers_the_dot_that_holds_mochi_by_the_scruff() {
         let mut image = vec![0; 4 * side * side];
         let mut dot = Vec2::new(0., 520.);
         let mut cat = Cat::new(dot);
+        cat.set_pet(pet);
         cat.layout(pixels, 14., DESK);
         cat.hold(true);
         for k in 0..240 {
@@ -213,7 +246,65 @@ fn nothing_covers_the_dot_that_holds_mochi_by_the_scruff() {
 }
 
 #[test]
+fn dragging_corgi_to_an_edge_leaves_the_dot_visible() {
+    let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
+    let mut bad = Vec::new();
+    for px in [18., 26., 36., 48., 64.] {
+        let side = (2. * SPAN * px) as usize;
+        let mut image = vec![0; 4 * side * side];
+        for (x, y) in [
+            (0., 0.),
+            (900., 0.),
+            (0., 550.),
+            (1919., 500.),
+            (900., 1039.),
+            (1919., 1039.),
+        ] {
+            let start = Vec2::new(900., 500.);
+            let mut cat = Cat::new(start);
+            cat.set_pet(Pet::Corgi);
+            cat.layout(px, 14., [0., 0., 1920., 1040.]);
+            cat.hold(true);
+            let mut last_head = None;
+            for k in 0..150 {
+                let dot = start.lerp(Vec2::new(x, y), ((k as f32 - 25.) / 90.).clamp(0., 1.));
+                cat.point(dot);
+                cat.advance(1. / 60.);
+                let frame = cat.frame();
+                let head = frame.project(mochi_core::Rig::new(frame.pose).head.center);
+                if let Some(prev) = last_head {
+                    // The hand and the dot are as large for a tiny pet.
+                    assert!(
+                        head.distance(prev) < px.max(30.),
+                        "jump at {px} px, {x} {y}, frame {k}"
+                    );
+                }
+                last_head = Some(head);
+                if cat.act() == Some(mochi_core::Act::Hang)
+                    && under(&mut gpu, &mut image, &cat, dot, 6.)
+                {
+                    bad.push((px, x, y, k, cat.frame().pose.hang));
+                }
+            }
+        }
+    }
+    assert!(
+        bad.is_empty(),
+        "{} frames: {:?}",
+        bad.len(),
+        &bad[..bad.len().min(25)]
+    );
+}
+
+#[test]
 fn somersaults_on_the_run_stay_clear_of_the_dot() {
+    check_moving_roll(Pet::Cat);
+}
+#[test]
+fn corgi_somersaults_on_the_run_stay_clear_of_the_dot() {
+    check_moving_roll(Pet::Corgi);
+}
+fn check_moving_roll(pet: Pet) {
     let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
     let side = (2. * SPAN * 48.) as usize;
     let mut image = vec![0; 4 * side * side];
@@ -222,6 +313,7 @@ fn somersaults_on_the_run_stay_clear_of_the_dot() {
         for speed in [120., 500., 1100.] {
             let mut dot = Vec2::new(0., 520.);
             let mut cat = Cat::new(dot);
+            cat.set_pet(pet);
             cat.layout(48., 14., [-4000., -4000., 4000., 4000.]);
             for _ in 0..60 {
                 cat.advance(1. / 60.);

@@ -1,4 +1,4 @@
-use mochi_core::{Cat, Coat, Vec2};
+use mochi_core::{Cat, Coat, Pet, Vec2};
 use mochi_render::{Renderer, SPAN, Style};
 
 const DESK: [f32; 4] = [0., 0., 1920., 1040.];
@@ -40,9 +40,16 @@ fn cut(gpu: &mut Renderer, cat: &Cat) -> f32 {
 
 #[test]
 fn mochi_is_never_cut_off_at_the_edges_of_the_screen() {
+    check_screen_edges(Pet::Cat);
+}
+#[test]
+fn corgi_is_never_cut_off_at_the_edges_of_the_screen() {
+    check_screen_edges(Pet::Corgi);
+}
+fn check_screen_edges(pet: Pet) {
     let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
     let mut bad = Vec::new();
-    for px in [36., 48., 64.] {
+    for px in [18., 26., 36., 48., 64.] {
         for (x, y) in [
             (0., 0.),
             (1919., 0.),
@@ -56,6 +63,7 @@ fn mochi_is_never_cut_off_at_the_edges_of_the_screen() {
             for run in [false, true] {
                 let (from, to) = (Vec2::new(960., 520.), Vec2::new(x, y));
                 let mut cat = Cat::new(from);
+                cat.set_pet(pet);
                 cat.layout(px, 14., DESK);
                 for i in 1..=45 {
                     let u = i as f32 / 45.;
@@ -104,6 +112,13 @@ fn mochi_is_never_cut_off_at_the_edges_of_the_screen() {
 
 #[test]
 fn hanging_at_an_edge_keeps_mochi_whole_and_letting_go_does_not_throw_it() {
+    check_hanging_at_edges(Pet::Cat);
+}
+#[test]
+fn hanging_at_an_edge_keeps_corgi_whole_and_letting_go_does_not_throw_it() {
+    check_hanging_at_edges(Pet::Corgi);
+}
+fn check_hanging_at_edges(pet: Pet) {
     let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
     let mut bad = Vec::new();
     for (x, y) in [
@@ -117,6 +132,7 @@ fn hanging_at_an_edge_keeps_mochi_whole_and_letting_go_does_not_throw_it() {
     ] {
         let mut dot = Vec2::new(900., 500.);
         let mut cat = Cat::new(dot);
+        cat.set_pet(pet);
         cat.layout(48., 14., DESK);
         cat.hold(true);
         for _ in 0..70 {

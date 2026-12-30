@@ -136,7 +136,17 @@ impl Cat {
     }
     /// Sounds started since the last call.
     pub fn sounds(&mut self) -> Vec<Sound> {
-        std::mem::take(&mut self.tricks.sounds)
+        let mut sounds = std::mem::take(&mut self.tricks.sounds);
+        if self.frame.pose.pet == Pet::Corgi {
+            for sound in &mut sounds {
+                *sound = match *sound {
+                    Sound::Meow => Sound::Bark,
+                    Sound::Purr => Sound::Pant,
+                    other => other,
+                };
+            }
+        }
+        sounds
     }
     /// Whether the primary button is down. Holding, then dragging picks Mochi up.
     pub fn hold(&mut self, down: bool) {
@@ -425,7 +435,12 @@ impl Cat {
         let [left, top, right, bottom] = self.area;
         let px = self.frame.pixels;
         let side = (self.dot.x - left).min(right - self.dot.x) / px;
-        smooth(BELOW.0, BELOW.1, (bottom - self.dot.y) / px)
+        let below = if self.frame.pose.pet == Pet::Corgi {
+            3.45
+        } else {
+            BELOW.1
+        };
+        smooth(BELOW.0, below, (bottom - self.dot.y) / px)
             * smooth(ABOVE.0, ABOVE.1, (self.dot.y - top) / px)
             * smooth(BESIDE.0, BESIDE.1, side)
     }
@@ -557,6 +572,10 @@ impl Cat {
                 };
                 (yaw, next)
             }
+            Act::Hang if self.frame.pose.pet == Pet::Corgi => (
+                0.2 * self.tricks.swinging.signum(),
+                last + self.tricks.velocity * dt,
+            ),
             Act::Hang => {
                 self.tricks.slip *= (-20. * dt).exp();
                 let hold = self.under() + self.tricks.slip;
@@ -583,6 +602,25 @@ impl Cat {
         if act == Act::Roll {
             // Clear of the dot in the new pose as well.
             self.frame.origin = self.place(origin, self.tricks.touch);
+        } else if s.pet == Pet::Corgi {
+            // Swing around the dot on pickup. At an edge, step to its free side
+            // before the screen can push the hanging body up through the dot.
+            self.lead = Vec2::ZERO;
+            let hold = self.under();
+            let side = if self.dot.x < (self.area[0] + self.area[2]) * 0.5 {
+                1.
+            } else {
+                -1.
+            };
+            let beside = self.dot + Vec2::new(side * 1.3, CHEST) * px;
+            let goal = beside.lerp(hold, self.room());
+            let next = self.circle(hold + self.tricks.slip, goal, dt);
+            self.frame.origin = if next.distance(hold) < 0.01 && self.place(hold, true) == hold {
+                hold
+            } else {
+                self.place(next, false)
+            };
+            self.tricks.slip = self.frame.origin - hold;
         }
         self.idle = 0.;
         self.trail = self.frame.origin;

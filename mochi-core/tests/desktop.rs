@@ -1,4 +1,4 @@
-use mochi_core::{Cat, Vec2};
+use mochi_core::{Cat, Pet, Vec2};
 use std::f32::consts::FRAC_PI_4;
 
 fn direction(i: i32) -> Vec2 {
@@ -8,10 +8,18 @@ fn direction(i: i32) -> Vec2 {
 
 #[test]
 fn stopping_the_pointer_never_reverses_the_heading() {
+    check_stopping(Pet::Cat);
+}
+#[test]
+fn stopping_the_pointer_never_reverses_corgi() {
+    check_stopping(Pet::Corgi);
+}
+fn check_stopping(pet: Pet) {
     for hz in [30, 60, 144] {
         for direction_index in 0..8 {
             for distance in [20., 40., 60., 100., 300.] {
                 let mut cat = Cat::new(Vec2::ZERO);
+                cat.set_pet(pet);
                 let to = direction(direction_index) * distance;
                 cat.point(to);
                 let mut sign = 0.;
@@ -74,9 +82,17 @@ fn beside(g: Vec2) -> bool {
 
 #[test]
 fn the_dot_leads_whichever_way_mochi_runs() {
+    check_direction(Pet::Cat);
+}
+#[test]
+fn the_dot_leads_whichever_way_corgi_runs() {
+    check_direction(Pet::Corgi);
+}
+fn check_direction(pet: Pet) {
     let run = |way: Vec2| {
         let mut dot = Vec2::new(0., 520.);
         let mut cat = Cat::new(dot);
+        cat.set_pet(pet);
         cat.layout(48., 14., DESK);
         for _ in 0..30 {
             dot += way * 12.;
@@ -105,10 +121,18 @@ fn the_dot_leads_whichever_way_mochi_runs() {
 
 #[test]
 fn mochi_reaches_a_far_dot_in_a_third_of_a_second() {
+    check_following(Pet::Cat);
+}
+#[test]
+fn corgi_reaches_a_far_dot_in_a_third_of_a_second() {
+    check_following(Pet::Corgi);
+}
+fn check_following(pet: Pet) {
     for hz in [30, 60, 144] {
         for i in 0..8 {
             let from = Vec2::new(0., 520.);
             let mut cat = Cat::new(from);
+            cat.set_pet(pet);
             cat.layout(48., 14., DESK);
             let dot = from + direction(i) * 400.;
             cat.point(dot);
@@ -125,7 +149,15 @@ fn mochi_reaches_a_far_dot_in_a_third_of_a_second() {
 
 #[test]
 fn mochi_keeps_up_with_a_moving_hand() {
+    check_speed(Pet::Cat);
+}
+#[test]
+fn corgi_keeps_up_with_a_moving_hand() {
+    check_speed(Pet::Corgi);
+}
+fn check_speed(pet: Pet) {
     let mut cat = Cat::new(Vec2::new(-900., 500.));
+    cat.set_pet(pet);
     cat.layout(48., 14., DESK);
     for i in 0..60 {
         let dot = Vec2::new(-900. + i as f32 * 1200. / 60., 500.);
@@ -150,6 +182,13 @@ fn small_moves_within_reach_do_not_drag_mochi_sideways() {
 
 #[test]
 fn mochi_stays_on_the_screen_and_clear_of_a_dot_at_the_edge() {
+    check_edges(Pet::Cat);
+}
+#[test]
+fn corgi_stays_on_the_screen_and_clear_of_a_dot_at_the_edge() {
+    check_edges(Pet::Corgi);
+}
+fn check_edges(pet: Pet) {
     for dot in [
         Vec2::new(-1919., 3.),
         Vec2::new(-300., 2.),
@@ -158,6 +197,7 @@ fn mochi_stays_on_the_screen_and_clear_of_a_dot_at_the_edge() {
         Vec2::new(1918., 1038.),
     ] {
         let mut cat = Cat::new(Vec2::new(-300., 600.));
+        cat.set_pet(pet);
         cat.layout(48., 14., DESK);
         cat.point(dot);
         tick(&mut cat, 2.);
@@ -174,8 +214,16 @@ fn mochi_stays_on_the_screen_and_clear_of_a_dot_at_the_edge() {
 
 #[test]
 fn a_monitor_jump_settles_beside_the_dot_at_the_new_scale() {
+    check_scale(Pet::Cat);
+}
+#[test]
+fn corgi_settles_beside_the_dot_after_a_monitor_jump() {
+    check_scale(Pet::Corgi);
+}
+fn check_scale(pet: Pet) {
     let end = Vec2::new(-2400., -220.);
     let mut cat = Cat::new(Vec2::new(3810., 1500.));
+    cat.set_pet(pet);
     cat.layout(96., 14., [-3840., -1080., 0., 1080.]);
     cat.point(end);
     tick(&mut cat, 1.5);
@@ -186,9 +234,17 @@ fn a_monitor_jump_settles_beside_the_dot_at_the_new_scale() {
 
 #[test]
 fn a_click_is_answered_quickly_and_never_leaves_the_dot_behind() {
+    check_click(Pet::Cat);
+}
+#[test]
+fn corgi_answers_a_click_quickly_without_leaving_the_dot_behind() {
+    check_click(Pet::Corgi);
+}
+fn check_click(pet: Pet) {
     for near in [true, false] {
         let mut dot = Vec2::new(200., 500.);
         let mut cat = Cat::new(dot);
+        cat.set_pet(pet);
         cat.layout(48., 14., DESK);
         tick(&mut cat, 0.5);
         if !near {
@@ -231,10 +287,18 @@ fn a_click_is_answered_quickly_and_never_leaves_the_dot_behind() {
 
 #[test]
 fn a_tap_puts_one_paw_next_to_the_dot_and_keeps_the_body_still() {
+    check_tap(Pet::Cat);
+}
+#[test]
+fn corgi_taps_next_to_the_dot_and_keeps_its_body_still() {
+    check_tap(Pet::Corgi);
+}
+fn check_tap(pet: Pet) {
     use mochi_core::Rig;
     for i in 0..8 {
         let dot = Vec2::new(0., 520.) + direction(i) * 200.;
         let mut cat = Cat::new(Vec2::new(0., 520.));
+        cat.set_pet(pet);
         cat.layout(48., 14., DESK);
         cat.point(dot);
         tick(&mut cat, 1.);
@@ -264,6 +328,7 @@ fn a_tap_puts_one_paw_next_to_the_dot_and_keeps_the_body_still() {
 fn settings_round_trip_and_reject_incomplete_or_damaged_data() {
     use mochi_core::{Coat, Settings, Size};
     let s = Settings {
+        pet: Pet::Corgi,
         coat: Coat::Calico,
         size: Size::Large,
         outline: true,
@@ -273,6 +338,16 @@ fn settings_round_trip_and_reject_incomplete_or_damaged_data() {
         sound: false,
     };
     assert_eq!(Settings::decode(Some(&s.encode())), s);
+    let old = br#"{"coat":"Calico","size":"Large","outline":true,"laser":false,"startup":true,"sound":false}"#;
+    assert_eq!(
+        Settings::decode(Some(old)),
+        Settings {
+            pet: Pet::Cat,
+            roam: false,
+            ..s
+        }
+    );
+    assert_eq!(Settings::default().pet, Pet::Cat);
     for broken in [
         None,
         Some(&b"{bad}"[..]),
@@ -286,9 +361,17 @@ fn settings_round_trip_and_reject_incomplete_or_damaged_data() {
 
 #[test]
 fn pounce_lands_just_short_of_the_clicked_point_across_eight_bearings() {
+    check_pounce(Pet::Cat);
+}
+#[test]
+fn corgi_pounce_lands_just_short_of_the_clicked_point_across_eight_bearings() {
+    check_pounce(Pet::Corgi);
+}
+fn check_pounce(pet: Pet) {
     use mochi_core::Rig;
     for i in 0..8 {
         let mut cat = Cat::new(Vec2::new(-300., 70.));
+        cat.set_pet(pet);
         let aim = cat.frame().origin + direction(i) * 270.;
         cat.click(aim);
         let mut grounded = 0;
@@ -322,8 +405,16 @@ fn pounce_lands_just_short_of_the_clicked_point_across_eight_bearings() {
 
 #[test]
 fn a_resting_mochi_does_not_creep_or_jitter() {
+    check_rest(Pet::Cat);
+}
+#[test]
+fn a_resting_corgi_does_not_creep_or_jitter() {
+    check_rest(Pet::Corgi);
+}
+fn check_rest(pet: Pet) {
     for i in 0..8 {
         let mut cat = Cat::new(Vec2::new(0., 520.));
+        cat.set_pet(pet);
         cat.layout(48., 14., DESK);
         cat.point(Vec2::new(0., 520.) + direction(i) * 200.);
         tick(&mut cat, 1.);

@@ -1,4 +1,5 @@
-use super::{Coat, Pose, Renderer, Result, Style};
+use super::{Coat, Pet, Pose, Renderer, Result, Style};
+use mochi_core::{Rig, Size, Vec2, Vec3};
 use std::{
     f32::consts::{FRAC_PI_4, PI},
     fs::File,
@@ -72,6 +73,18 @@ fn cell(which: &str, i: usize) -> (Pose, Coat, f32, f32, bool) {
                     p.loaf = 1.;
                     p.sleep = 1.;
                     cy = 0.51
+                }
+                8 | 9 => {
+                    p.yaw = if i == 8 { -1.45 } else { 2.24 };
+                    p.walk = 1.;
+                    p.run = 1.;
+                    p.phase = if i == 8 { 2.19 } else { 0.4 };
+                }
+                10 | 11 => {
+                    p.yaw = 1.16;
+                    p.tap = Some(if i == 10 { 0.1 } else { 0.175 });
+                    p.aim = Vec3::new(-0.32, 0.14, 1.32);
+                    span = 1.82;
                 }
                 _ => {
                     let jump = [0.165, 0.357, 0.553, 0.809][i - 4];
@@ -160,14 +173,19 @@ fn over(bg: &mut [u8], fg: &[u8]) {
     }
 }
 pub fn render_sheet(path: &Path, which: &str) -> Result<()> {
+    let (pet, which) = match which.strip_prefix("corgi-") {
+        Some(name @ ("headings" | "poses" | "tricks" | "overview")) => (Pet::Corgi, name),
+        _ => (Pet::Cat, which),
+    };
     let (side, cols, rows): (usize, usize, usize) = match which {
         "headings" => (429, 4, 2),
-        "poses" => (440, 4, 2),
+        "poses" => (440, 4, if pet == Pet::Corgi { 3 } else { 2 }),
         "tricks" => (400, 4, 3),
         "coats" => (383, 5, 2),
         "laser" => (150, 4, 2),
         "overview" => (390, 2, 1),
-        _ => return Err("expected headings, poses, tricks, coats, laser or overview".into()),
+        "real-size" => (202, 8, 6),
+        _ => return Err("expected headings, poses, tricks, overview (optionally prefixed corgi-), coats, laser or real-size".into()),
     };
     let dot = which == "laser";
     let mut renderer = if dot { None } else { Some(Renderer::new()?) };
@@ -176,7 +194,23 @@ pub fn render_sheet(path: &Path, which: &str) -> Result<()> {
     let mut rgb = vec![0; 3 * w * h];
     let mut tile = vec![0; 4 * side * side];
     for i in 0..cols * rows {
-        let (pose, coat, span, cy, dark) = cell(which, i);
+        let (mut pose, coat, mut span, cy, mut dark) = cell(which, i);
+        pose.pet = pet;
+        if which == "real-size" {
+            let row = i / cols;
+            dark = row >= 3;
+            span = side as f32 * 0.5 / Size::ALL[row % 3].pixels();
+            pose.pet = Pet::ALL[i % 2];
+            pose.yaw = [0., -0.94, 1.57, 3.04][i % cols / 2];
+            if i % cols / 2 == 2 {
+                pose.walk = 1.;
+                pose.run = 1.;
+                pose.phase = 2.19;
+            }
+        }
+        if pet == Pet::Corgi && matches!(which, "headings" | "poses") {
+            span = span.max(1.64);
+        }
         if let Some(gpu) = renderer.as_mut() {
             gpu.draw(
                 pose,
@@ -191,13 +225,26 @@ pub fn render_sheet(path: &Path, which: &str) -> Result<()> {
                 &mut tile,
             )?;
         }
-        let d = if (dot && i >= cols) || (!dot && dark) {
+        let holding = pet == Pet::Corgi && pose.hang > 0.;
+        let d = if holding {
+            48
+        } else if (dot && i >= cols) || (!dot && dark) {
             64
         } else {
             32
         };
         let cursor = laser(d as u32);
-        let cx = if dot { side / 2 } else { side / 11 };
+        let (cx, cursor_y) = if holding {
+            let rig = Rig::new(pose);
+            let grip = pose.project(rig.scruff());
+            let up = (grip - pose.project(rig.head.center)).normalize();
+            let at = Vec2::splat(side as f32 / 2.)
+                + (grip - pose.project(Vec3::Y * cy)) * (side as f32 / (2. * span))
+                + up * 7.;
+            (at.x.round() as usize, at.y.round() as usize)
+        } else {
+            (if dot { side / 2 } else { side / 11 }, side / 2)
+        };
         for y in 0..side {
             for x in 0..side {
                 let row = (i / cols) * side + y;
@@ -208,9 +255,9 @@ pub fn render_sheet(path: &Path, which: &str) -> Result<()> {
                 if !dot {
                     over(pixel, &tile[src..src + 4]);
                 }
-                if dot || which == "overview" {
+                if dot || which == "overview" || holding {
                     let u = (x + d / 2).wrapping_sub(cx);
-                    let v = (y + d / 2).wrapping_sub(side / 2);
+                    let v = (y + d / 2).wrapping_sub(cursor_y);
                     if u < d && v < d {
                         over(pixel, &cursor[4 * (v * d + u)..]);
                     }

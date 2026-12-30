@@ -1,4 +1,4 @@
-use mochi_core::{Act, Cat, Rig, Sign, Sound, Vec2, Vec3};
+use mochi_core::{Act, Cat, Pet, Rig, Sign, Sound, Vec2, Vec3};
 
 const DESK: [f32; 4] = [0., 0., 1920., 1040.];
 const DT: f32 = 1. / 60.;
@@ -55,8 +55,16 @@ fn back_to_normal(cat: &mut Cat) {
 
 #[test]
 fn holding_the_button_makes_mochi_hang_from_the_dot_and_drop() {
+    check_hang(Pet::Cat);
+}
+#[test]
+fn holding_the_button_makes_corgi_hang_from_the_dot_and_drop() {
+    check_hang(Pet::Corgi);
+}
+fn check_hang(pet: Pet) {
     let mut dot = Vec2::new(900., 400.);
     let mut cat = cat(dot);
+    cat.set_pet(pet);
     cat.sounds();
     cat.click(dot);
     cat.hold(true);
@@ -109,8 +117,16 @@ fn a_plain_click_or_a_tiny_slip_of_the_hand_is_not_a_grab() {
 
 #[test]
 fn gentle_strokes_on_the_head_make_mochi_purr_and_leaving_ends_it() {
+    check_strokes(Pet::Cat);
+}
+#[test]
+fn gentle_strokes_on_the_head_make_corgi_pant_and_leaving_ends_it() {
+    check_strokes(Pet::Corgi);
+}
+fn check_strokes(pet: Pet) {
     let mut dot = Vec2::new(900., 500.);
     let mut cat = cat(dot);
+    cat.set_pet(pet);
     cat.sounds();
     let f = cat.frame();
     let head = f.project(Rig::new(f.pose).head.center);
@@ -121,7 +137,13 @@ fn gentle_strokes_on_the_head_make_mochi_purr_and_leaving_ends_it() {
         drag(&mut cat, &mut dot, head + Vec2::new(side, 0.), 70., see);
     }
     assert_eq!(cat.act(), Some(Act::Purr));
-    assert!(cat.touched() && cat.sounds().contains(&Sound::Purr));
+    assert!(
+        cat.touched()
+            && cat.sounds().contains(&match pet {
+                Pet::Cat => Sound::Purr,
+                Pet::Corgi => Sound::Pant,
+            })
+    );
     let pose = cat.frame().pose;
     assert!(pose.happy > 0.9);
     assert!(pose.marks().any(|m| m.sign == Sign::Heart && m.alpha > 0.1));
@@ -134,8 +156,16 @@ fn gentle_strokes_on_the_head_make_mochi_purr_and_leaving_ends_it() {
 
 #[test]
 fn a_dot_parked_on_mochi_is_uncovered_smoothly() {
+    check_parked(Pet::Cat);
+}
+#[test]
+fn a_dot_parked_on_corgi_is_uncovered_smoothly() {
+    check_parked(Pet::Corgi);
+}
+fn check_parked(pet: Pet) {
     let mut dot = Vec2::new(900., 500.);
     let mut cat = cat(dot);
+    cat.set_pet(pet);
     let f = cat.frame();
     let head = f.project(Rig::new(f.pose).head.center);
     drag(&mut cat, &mut dot, head, 90., |_, _| {});
@@ -213,9 +243,17 @@ fn a_click_on_a_sleeping_mochi_startles_it_and_moving_wakes_it_with_a_stretch() 
 
 #[test]
 fn the_wheel_rolls_mochi_head_first_on_the_spot() {
+    check_roll(Pet::Cat);
+}
+#[test]
+fn the_wheel_rolls_corgi_head_first_on_the_spot() {
+    check_roll(Pet::Corgi);
+}
+fn check_roll(pet: Pet) {
     for x in [40., 900., 1880.] {
         let mut dot = Vec2::new(900., 500.);
         let mut cat = cat(dot);
+        cat.set_pet(pet);
         drag(&mut cat, &mut dot, Vec2::new(x, 500.), 1500., |_, _| {});
         tick(&mut cat, 1.);
         for i in 0..8 {
@@ -319,6 +357,28 @@ fn any_mix_of_input_stays_smooth_finite_and_on_the_screen() {
     cat.hold(false);
     tick(&mut cat, 4.);
     back_to_normal(&mut cat);
+}
+
+#[test]
+fn switching_pets_keeps_the_pose_and_changes_the_voice() {
+    let dot = Vec2::new(900., 500.);
+    let mut pet = cat(dot);
+    let before = pet.frame();
+    pet.set_pet(Pet::Corgi);
+    assert_eq!(pet.frame().origin, before.origin);
+    assert_eq!(pet.frame().pose.yaw, before.pose.yaw);
+    assert_eq!(pet.frame().pose.pet, Pet::Corgi);
+    pet.meow();
+    pet.purr();
+    assert_eq!(pet.sounds(), [Sound::Bark, Sound::Pant]);
+    tick(&mut pet, 11.);
+    pet.click(dot);
+    assert_eq!(pet.sounds(), [Sound::Bark]);
+    tick(&mut pet, 1.);
+    pet.set_pet(Pet::Cat);
+    pet.meow();
+    pet.purr();
+    assert_eq!(pet.sounds(), [Sound::Meow, Sound::Purr]);
 }
 
 #[test]

@@ -12,6 +12,7 @@ layout(location=0) out vec4 frag;
 #define stripe colors[1].rgb
 #define milk colors[2].rgb
 #define iris colors[3].rgb
+#define corgi (coat==5)
 const vec3 ink=vec3(.202,.112,.167);
 const vec3 pink=vec3(1.,.52,.57);
 const vec3 pale=vec3(1.,.85,.79);
@@ -27,7 +28,17 @@ bool tabby(){return coat==1||coat==3;}
 vec3 headPaint(vec3 p,vec2 uv){
  float x=abs(uv.x),y=uv.y;
  vec3 c=base;
- if(tabby()){
+ if(corgi){
+  // A blaze that widens over the muzzle, then curls up around the cheeks.
+  float blaze=.109+.075*exp(-sq((y-.61)/.29))+.30*exp(-sq((y+.29)/.27));
+  float chin=-.39+.17*exp(-sq((x-1.13)/.43))+.28*exp(-sq(x/.46));
+  chin+=.32*smoothstep(1.65,3.16,x);
+  float white=max(aa(y-chin),disc(vec2(p.x,max(.59-p.z,0.)),vec2(blaze,.28)));
+  c=mix(c,stripe,.28*smoothstep(.38,.96,y));
+  c=mix(c,milk,white);
+  float brow=disc(vec2(abs(p.x)-.50,y-.26+.22*(abs(p.x)-.50)),vec2(.122,.062));
+  c=mix(c,vec3(1.,.83,.52),brow*.87*smoothstep(.2,.65,p.z));
+ }else if(tabby()){
   // The three little forehead flames flow into a single crown.
   float u=p.x+.023*sin(4.*p.z);
   float crown=aa(length(vec2(u/.092,(p.z-.40)/.58))-1.);
@@ -54,7 +65,13 @@ vec3 headPaint(vec3 p,vec2 uv){
 }
 vec3 bodyPaint(vec3 p){
  vec3 c=base;
- if(tabby()){
+ if(corgi){
+  float bib=aa(.28+.11*p.y-.46*p.y*p.y-.052*cos(6.*p.x)-p.z);
+  float belly=aa(p.y+.49-.18*p.z-.07*cos(7.*p.z));
+  float rump=oval(vec3(abs(p.x)-.38,p.y+.34,p.z+.99),vec3(.42,.61,.46));
+  c=mix(c,stripe,.26*smoothstep(.34,.98,p.y));
+  c=mix(c,milk,max(bib,max(belly,rump)));
+ }else if(tabby()){
   float a=atan(p.x,p.y);
   for(int i=0;i<3;i++){
    float j=float(i)-1.;
@@ -73,6 +90,7 @@ vec3 bodyPaint(vec3 p){
 }
 vec3 tailPaint(float t){
  vec3 c=base;
+ if(corgi)return mix(c,milk,aa(.75-t+.038*cos(6.283*st.x)));
  if(tabby()){
   float k=sin(27.*t-1.+.27*sin(6.283*st.x));
   c=mix(c,stripe,.84*aa(.05-k)*smoothstep(.133,.222,t));
@@ -85,6 +103,11 @@ vec3 tailPaint(float t){
 vec3 earPaint(){
  float r=st.x,h=st.y;
  vec3 c=(coat==2&&side<0.)?stripe:base;
+ if(corgi){
+  c=mix(c,stripe,.34*smoothstep(.52,.96,h));
+  vec3 inner=mix(vec3(.8,.31,.32),vec3(1.,.69,.63),smoothstep(.10,.84,h));
+  return mix(c,inner,1.-smoothstep(.62,.71,r));
+ }
  c=mix(c,milk,.18*smoothstep(.65,.92,h));
  vec3 inside=mix(vec3(.87,.37,.46),vec3(1.,.69,.69),smoothstep(.12,.92,h));
  inside+=.053*(1.-smoothstep(.23,.70,r));
@@ -92,6 +115,7 @@ vec3 earPaint(){
 }
 vec3 pawPaint(){
  vec3 c=coat==2?milk:base;
+ if(corgi)c=milk;
  if(tabby())c=mix(c,milk,part==2?smoothstep(.032,.342,-q.y+.04*sin(6.*q.x)):1.);
  if(part==3){
   vec2 p=q.xz;
@@ -102,9 +126,25 @@ vec3 pawPaint(){
  }
  return c;
 }
+vec3 smile(vec3 c,vec2 p){
+ float x=abs(p.x),y=p.y+.454;
+ float open=min(1.4,face.y);
+ float top=y+.036-.10*sq(x/.29);
+ float width=.265+.025*open;
+ float rim=stroke(vec2(x,top),vec2(0.),vec2(width,0.),.024);
+ float depth=(.03+.195*open)*(1.-sq(x/width));
+ float gap=aa(max(top,-top-depth));
+ c=mix(c,ink,max(rim,stroke(vec2(x,y),vec2(0.,.10),vec2(0.,-.028),.019)));
+ c=mix(c,mix(ink,vec3(.54,.16,.23),smoothstep(.02,.18,-top)),gap);
+ return c;
+}
 vec3 features(vec3 c,vec2 uv){
  float x=abs(uv.x),y=uv.y,sg=sign(uv.x);
  vec3 pencil=coat==4?pale:ink;
+ if(corgi){
+  float blush=length(vec2((x-.765)/.215,(y+.284)/.139));
+  c=mix(c,vec3(1.,.46,.48),.57*(1.-smoothstep(.2,1.2,blush)));
+ }else{
  // Watercolour cheeks and short whisker roots.
  float blush=length(vec2((x-.737)/.235,(y+.332)/.158));
  c=mix(c,vec3(1.,.46,.54),(coat==4?.46:.69)*(1.-smoothstep(.25,1.26,blush)));
@@ -117,8 +157,9 @@ vec3 features(vec3 c,vec2 uv){
  float fleck=stroke(a,vec2(.683,-.331),vec2(.708,-.285),.013);
  fleck=max(fleck,stroke(a,vec2(.764,-.337),vec2(.79,-.295),.013));
  c=mix(c,vec3(1.,.94,.84),.54*fleck);
+ }
  float open=face.x;
- vec2 e=vec2(uv.x-sg*.449,y+.089);
+ vec2 e=corgi?vec2(uv.x-sg*.491,y+.056):vec2(uv.x-sg*.449,y+.089);
  vec2 k=vec2(e.x,e.y+.066);
  float shut=stroke(vec2(k.x,k.y-mix(.068,-.12,mood.x)*(sq(k.x/.162)-.5*mood.x)),vec2(-.162,0.),vec2(.162,0.),.029);
  vec2 lens=vec2(e.x/.197,(e.y+.06*(1.-open))/(.236*max(open,.04)));
@@ -141,6 +182,7 @@ vec3 features(vec3 c,vec2 uv){
  eye=mix(eye,dazed,mood.y);
  c=mix(c,pencil,shut*(1.-smoothstep(.0,.19,open)));
  c=mix(c,eye,rim*smoothstep(.0,.17,open));
+ if(corgi)return smile(c,uv);
  // Curved split lip with a little tongue when springing.
  vec2 lip=vec2(x,y+.325);
  float mouth=face.y;
@@ -161,7 +203,11 @@ void main(){
  if(part==2||part==3)c=pawPaint();
  if(part==4)c=tailPaint(st.y);
  if(part==5)c=earPaint();
- if(part==6)c=vec3(.89,.37,.425);
+ if(part==6)c=corgi?vec3(.164,.104,.143):vec3(.89,.37,.425);
+ if(part==7){
+  c=mix(vec3(1.,.34,.40),vec3(1.,.63,.67),smoothstep(-.15,.96,-q.y));
+  c-=vec3(.14,.16,.11)*stroke(q.xy,vec2(0.,.92),vec2(0.,-.12),.065);
+ }
  // Broad apricot key, lilac fill, and a soft grazing sheen on the nap.
  float key=dot(n,normalize(vec3(-.73,.91,.60)));
  float w=.82*smoothstep(-.61,1.,key)+.18*n.z;
@@ -175,7 +221,7 @@ void main(){
  lit+=vec3(.128,.095,.076)*sq(max(0.,-n.y));
  lit*=1.-min(1.4,contact)*vec3(.167,.221,.232);
  lit+=vec3(.052,.034,.058)*smoothstep(.28,.94,key)*float(coat==4);
- if(part==0&&q.z>.08)lit=features(lit,uv);
+ if(part==0&&q.z>.08)lit=features(lit,corgi?q.xy:uv);
  if(part==6)lit+=.33*disc(q.xy-vec2(-.33,.39),vec2(.25,.185));
  float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
  frag=vec4(lit+(grain-.5)*.014,1.);
