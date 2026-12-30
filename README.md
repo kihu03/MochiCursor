@@ -11,9 +11,11 @@ Run `dist/MochiCursor.exe`. Mochi runs right behind the dot without ever coverin
 - Right-click: it meows. Volume keys: it dances. Wheel: it somersaults, one after another while you scroll, and keeps up with the dot.
 - Shake the mouse: it gets dizzy. Click while it sleeps: it jumps up.
 
-The overlay never takes clicks or focus.
+With "Đi lại tự do" in the tray menu Mochi goes its own way: it walks about, rests and sometimes visits the pointer. Drag it to put it somewhere else, click to poke it, shake it while it hangs to make it dizzy. The other tricks work with the pointer on Mochi.
 
-Right-click the tray icon for coat, size, white outline, laser dot, sound, start with Windows, pause and quit.
+The overlay never takes focus. It takes clicks only while Mochi goes its own way, and only on Mochi itself.
+
+Right-click the tray icon for roaming, coat, size, white outline, laser dot, sound, start with Windows, pause and quit.
 
 - `Alt+Shift+P`: pause. Hides Mochi and brings back the normal cursor.
 - `Alt+Shift+Q`: quit.
@@ -34,6 +36,6 @@ This only happens if the program is killed. Start it again, or run `MochiCursor.
 - `mochi-render`: draws a pose into a premultiplied BGRA image.
 - `mochi-app`: the program. Everything Windows-specific is in `src/platform/windows`. Another desktop adds a sibling module with `run` and `restore_cursor`.
 
-Useful switches: `--demo` uses a scripted pointer and leaves the real cursor and settings alone, `--seconds N` quits by itself, and `--render out.png headings|poses|tricks|coats|laser|overview` writes a test sheet. `scripts/probe.py` watches a run from outside.
+Useful switches: `--demo` uses a scripted pointer and leaves the real cursor and settings alone, `--roam` lets the demo's Mochi go its own way, `--seconds N` quits by itself, and `--render out.png headings|poses|tricks|coats|laser|overview` writes a test sheet. `scripts/probe.py` watches a run from outside.
 
 Decisions are in `docs/adr`. The earlier 2D C# version is on branch `main`.

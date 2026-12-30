@@ -153,7 +153,7 @@ fn a_late_screen_rarely_shows_a_touch() {
 fn rolling_on_the_spot_stays_clear_of_the_dot() {
     let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
     let mut bad = Vec::new();
-    for pixels in [36., 48., 64.] {
+    for pixels in [18., 26., 36., 48., 64.] {
         let side = (2. * SPAN * pixels) as usize;
         let mut image = vec![0; 4 * side * side];
         let mut cat = Cat::new(Vec2::new(0., 520.));
@@ -185,7 +185,7 @@ fn rolling_on_the_spot_stays_clear_of_the_dot() {
 fn nothing_covers_the_dot_that_holds_mochi_by_the_scruff() {
     let mut gpu = Renderer::new().expect("needs a GPU or software adapter");
     let mut bad = Vec::new();
-    for pixels in [36., 48., 64.] {
+    for pixels in [18., 26., 36., 48., 64.] {
         let side = (2. * SPAN * pixels) as usize;
         let mut image = vec![0; 4 * side * side];
         let mut dot = Vec2::new(0., 520.);

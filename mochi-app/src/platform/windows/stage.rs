@@ -206,8 +206,14 @@ pub fn run(
         }
         last_point = p;
 
-        let screen = Screen::at(p)?;
-        let side = (LASER * screen.scale).round() as u32;
+        mochi.roam(now.settings.roam);
+        let home = mochi.place_on_screen();
+        let screen = Screen::at(POINT {
+            x: home.x as i32,
+            y: home.y as i32,
+        })?;
+        // The pointer may be on another monitor than Mochi.
+        let side = (LASER * Screen::at(p)?.scale).round() as u32;
         if options.demo {
             if let Some(d) = &mut dot {
                 d.resize(side)?;
@@ -274,10 +280,14 @@ pub fn run(
         retries = 0;
         let ground = MIDDLE * f.pose.elevation().cos() * f.pixels;
         let half = side as f32 * 0.5;
-        overlay.present(
-            (f.origin.x - half).round() as i32,
-            (f.origin.y - half - ground).round() as i32,
-        )?;
+        let left = (f.origin.x - half).round() as i32;
+        let top = (f.origin.y - half - ground).round() as i32;
+        let catches = mochi.catches();
+        if catches {
+            overlay.fill(p.x - left, p.y - top, 12);
+        }
+        overlay.present(left, top)?;
+        overlay.catch(catches);
         frames += 1;
         work += begin.elapsed();
         pump(0);

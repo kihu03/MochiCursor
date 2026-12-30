@@ -18,6 +18,7 @@ fn main() -> mochi_render::Result<()> {
             }
             "--restore-cursor" => return platform::restore_cursor(),
             "--demo" => options.demo = true,
+            "--roam" => options.roam = true,
             "--seconds" => {
                 let value = args.next().ok_or("missing number of seconds")?;
                 options.seconds = Some(value.to_str().unwrap_or_default().parse()?);

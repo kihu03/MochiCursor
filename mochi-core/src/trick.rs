@@ -6,9 +6,9 @@ use super::*;
 const GENTLE: f32 = 2.4;
 /// Seconds and distance of slow movement at its forehead that make a stroke.
 const STROKE: (f32, f32) = (0.15, 0.3);
-/// A press within so many units of Mochi, held this long, picks it up once it
+/// A press with the dot within so many units of Mochi, held this long, picks it up once it
 /// is dragged this far at 100% scaling. Dragging earlier is ordinary work.
-const REACH: f32 = 2.2;
+const REACH: f32 = 1.9;
 const HOLD: f32 = 0.3;
 const DRAG: f32 = 8.;
 /// How fast turns of the wheel are forgotten, so that none pile up.
@@ -96,6 +96,25 @@ pub(super) struct Tricks {
     swinging: f32,
     rests: u32,
     rested: bool,
+    /// Shaken while hanging: the head spins once it is back on the floor.
+    dazed: bool,
+}
+impl Tricks {
+    pub fn release(&mut self) {
+        self.held = None;
+        self.petting = false;
+    }
+    /// Whether the button that is down was pressed on Mochi.
+    pub fn grip(&self) -> Option<bool> {
+        self.held.as_ref().map(|press| press.grab)
+    }
+    pub fn still(&mut self) {
+        self.still = 0.;
+    }
+    /// The hand has moved a moment ago.
+    pub fn lately(&self) -> bool {
+        self.still < 2.5
+    }
 }
 
 impl Cat {
@@ -113,6 +132,7 @@ impl Cat {
             || self.frame.pose.tap.is_some()
             || self.tricks.now.is_some()
             || self.tricks.touch
+            || self.roaming()
     }
     /// Sounds started since the last call.
     pub fn sounds(&mut self) -> Vec<Sound> {
@@ -121,11 +141,27 @@ impl Cat {
     /// Whether the primary button is down. Holding, then dragging picks Mochi up.
     pub fn hold(&mut self, down: bool) {
         if !down {
-            self.tricks.held = None;
+            let press = self.tricks.held.take();
+            // Pressed and let go again: only a poke.
+            if self.roam.on
+                && press.is_some_and(|press| press.grab)
+                && self.act() != Some(Act::Hang)
+                && self.free()
+            {
+                self.start(if self.frame.pose.sleep > 0.5 {
+                    Act::Startle
+                } else {
+                    Act::Meow
+                });
+            }
         } else if self.tricks.held.is_none() {
-            let near = self.frame.origin.distance(self.dot) < REACH * self.frame.pixels;
+            let near = if self.roam.on {
+                self.over(self.hand)
+            } else {
+                self.frame.origin.distance(self.dot) < REACH * self.frame.pixels + self.radius
+            };
             self.tricks.held = Some(Press {
-                from: self.dot,
+                from: self.hand,
                 since: 0.,
                 grab: near,
             });
@@ -133,15 +169,20 @@ impl Cat {
     }
     /// Turn of the wheel in notches, positive away from the hand.
     pub fn wheel(&mut self, notches: f32) {
-        self.tricks.notches += notches;
+        if self.minds() {
+            self.tricks.notches += notches;
+        }
     }
     pub fn meow(&mut self) {
-        if self.free() && !matches!(self.tricks.now, Some((Act::Meow, t)) if t < 0.5) {
+        if self.minds()
+            && self.free()
+            && !matches!(self.tricks.now, Some((Act::Meow, t)) if t < 0.5)
+        {
             self.start(Act::Meow);
         }
     }
     pub fn purr(&mut self) {
-        if self.free() {
+        if self.minds() && self.free() {
             self.start(Act::Purr);
         }
     }
@@ -152,6 +193,10 @@ impl Cat {
         } else if self.free() {
             self.start(Act::Dance);
         }
+    }
+    /// What the hand does is meant for Mochi: always, unless it goes its own way.
+    fn minds(&self) -> bool {
+        !self.roam.on || self.over(self.hand)
     }
     pub(super) fn free(&self) -> bool {
         self.act().is_none_or(Act::light)
@@ -213,7 +258,10 @@ impl Cat {
         }
         if t.shakes.len() >= REVERSALS {
             self.tricks.shakes.clear();
-            if self.free() && self.strike.is_none() {
+            let near = !self.roam.on || self.middle().distance(self.hand) < 2.5 * px;
+            if self.act() == Some(Act::Hang) {
+                self.tricks.dazed = self.roam.on;
+            } else if near && self.free() && self.strike.is_none() {
                 self.stop_tap();
                 self.tricks.touch = true;
                 self.tricks.petting = false;
@@ -231,17 +279,22 @@ impl Cat {
             self.roll();
         }
         if let Some(press) = &mut self.tricks.held {
-            let dragged = press.from.distance(self.dot) > DRAG * scale;
-            press.grab &= !dragged || press.since >= HOLD;
+            let dragged = press.from.distance(self.hand) > DRAG * scale;
+            press.grab &= self.roam.on || !dragged || press.since >= HOLD;
             press.since += dt;
             let grabbed = press.grab && dragged;
             // A leap is finished first, up to where the paws come down.
             let landed = self.strike.is_none() || self.frame.pose.jump > Some(0.56);
-            let able = self.free() && landed || self.act() == Some(Act::Drop);
+            let stirred = matches!(self.act(), Some(Act::Startle | Act::Dizzy));
+            let able =
+                (self.free() || self.roam.on && stirred) && landed || self.act() == Some(Act::Drop);
             if grabbed && able {
                 self.stop_tap();
                 self.strike = None;
                 self.start(Act::Hang);
+                if self.roam.on {
+                    self.attend(self.hand);
+                }
                 self.tricks.petting = false;
                 self.tricks.touch = true;
                 self.tricks.slip = self.frame.origin - self.under();
@@ -254,6 +307,12 @@ impl Cat {
             self.frame.origin.y += fall * self.frame.pose.elevation().cos() * px;
             self.frame.pose.hop = fall;
             self.start(Act::Drop);
+            if self.roam.on {
+                self.settle();
+            }
+        } else if self.act().is_none() && std::mem::take(&mut self.tricks.dazed) {
+            self.tricks.touch = true;
+            self.start(Act::Dizzy);
         }
         // Now and then a stretch before lying down.
         if self.idle > 1.8 && !self.tricks.rested {
@@ -267,8 +326,9 @@ impl Cat {
     /// Tell a hand that strokes Mochi's head from one that just passes by.
     fn stroke(&mut self, dt: f32, step: Vec2) {
         let px = self.frame.pixels;
-        let p = (self.dot - self.head()) / px;
-        let speed = self.tricks.velocity.length() / px;
+        let p = (self.hand - self.head()) / px;
+        // A hand is no slower because Mochi is tiny.
+        let speed = self.tricks.velocity.length() / px.max(36. * self.radius / 14.);
         let able = self.free() && self.strike.is_none() && self.frame.pose.tap.is_none();
         let t = &mut self.tricks;
         // Cosine of the angle between where the hand goes and Mochi's head.
@@ -314,6 +374,14 @@ impl Cat {
         self.tricks.wheel = 0.;
         self.start(Act::Roll);
     }
+    /// How fast the dot goes that Mochi follows.
+    fn going(&self) -> Vec2 {
+        if self.roam.on {
+            Vec2::ZERO
+        } else {
+            self.tricks.velocity
+        }
+    }
     /// The nearest place next to the dot with room for the ball.
     fn clearing(&self) -> Vec2 {
         let px = self.frame.pixels;
@@ -331,7 +399,7 @@ impl Cat {
         let clear = |way: Vec2| self.dot + way * room;
         let mut first = away.normalize_or(-Vec2::Y);
         // Rather than being pushed along in front of the dot, get behind it.
-        let going = self.tricks.velocity;
+        let going = self.going();
         if going.length() > 2.4 * px && first.dot(going.normalize()) > 0. {
             let side = if going.perp_dot(first) < 0. { -1. } else { 1. };
             first = Vec2::from_angle(side).rotate(first);
@@ -481,7 +549,7 @@ impl Cat {
                 let way = self.clearing() - last;
                 let next = last + way * (1. - (-PURSUIT * dt).exp());
                 let next = self.place(self.around(last, next, dt), self.tricks.touch);
-                let going = self.tricks.velocity;
+                let going = self.going();
                 let yaw = if going.length() > 2.4 * px {
                     going.x.atan2(going.y)
                 } else {

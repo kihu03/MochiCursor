@@ -20,14 +20,24 @@ impl Coat {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Size {
+    Tiny,
+    Mini,
     Small,
     Medium,
     Large,
 }
 impl Size {
-    pub const ALL: [Self; 3] = [Self::Small, Self::Medium, Self::Large];
+    pub const ALL: [Self; 5] = [
+        Self::Tiny,
+        Self::Mini,
+        Self::Small,
+        Self::Medium,
+        Self::Large,
+    ];
     pub fn pixels(self) -> f32 {
         match self {
+            Self::Tiny => 18.,
+            Self::Mini => 26.,
             Self::Small => 36.,
             Self::Medium => crate::DEFAULT_SCALE,
             Self::Large => 64.,
@@ -41,6 +51,8 @@ pub struct Settings {
     pub size: Size,
     pub outline: bool,
     pub laser: bool,
+    /// Go its own way over the screen instead of following the dot.
+    pub roam: bool,
     pub startup: bool,
     pub sound: bool,
 }
@@ -51,6 +63,7 @@ impl Default for Settings {
             size: Size::Medium,
             outline: false,
             laser: true,
+            roam: false,
             startup: false,
             sound: true,
         }

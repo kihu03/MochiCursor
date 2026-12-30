@@ -23,7 +23,11 @@ use std::{
 use windows_sys::Win32::{
     Foundation::*,
     System::{LibraryLoader::GetModuleHandleW, Threading::*},
-    UI::{HiDpi::*, WindowsAndMessaging::*},
+    UI::{
+        HiDpi::*,
+        Input::KeyboardAndMouse::{ReleaseCapture, SetCapture},
+        WindowsAndMessaging::*,
+    },
 };
 
 /// Windows may have reloaded the cursor scheme (display change, resume, theme).
@@ -104,7 +108,25 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) 
         match msg {
             // Falls through: the default procedure frees the raw input.
             WM_INPUT => input::raw(l),
-            WM_NCHITTEST => return HTTRANSPARENT as LRESULT,
+            WM_NCHITTEST => {
+                let through = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TRANSPARENT as isize;
+                return if through != 0 {
+                    HTTRANSPARENT
+                } else {
+                    HTCLIENT as i32
+                } as LRESULT;
+            }
+            WM_SETCURSOR => {
+                SetCursor(LoadCursorW(null_mut(), IDC_HAND));
+                return 1;
+            }
+            // While Mochi is carried, no other window sees the drag.
+            WM_LBUTTONDOWN => {
+                SetCapture(hwnd);
+            }
+            WM_LBUTTONUP => {
+                ReleaseCapture();
+            }
             WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
             WM_ENDSESSION if w != 0 => cursor::restore_if_active(),
             WM_DISPLAYCHANGE | WM_POWERBROADCAST | WM_THEMECHANGED => {
@@ -179,7 +201,10 @@ pub fn run(options: Options) -> Result<()> {
 
 fn desktop(options: Options) -> Result<()> {
     let mut settings = if options.demo {
-        Settings::default()
+        Settings {
+            roam: options.roam,
+            ..Settings::default()
+        }
     } else {
         settings::load()
     };

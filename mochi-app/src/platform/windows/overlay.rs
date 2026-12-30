@@ -69,6 +69,7 @@ pub struct Overlay {
     pub window: Window,
     pub image: Dib,
     visible: bool,
+    solid: bool,
 }
 impl Overlay {
     pub fn new(side: u32) -> io::Result<Self> {
@@ -79,6 +80,7 @@ impl Overlay {
             window,
             image: Dib::new(side)?,
             visible: false,
+            solid: false,
         })
     }
     pub fn resize(&mut self, side: u32) -> io::Result<()> {
@@ -93,6 +95,31 @@ impl Overlay {
                 ShowWindow(self.window.0, SW_HIDE);
             }
             self.visible = false;
+        }
+    }
+    /// Whether the mouse belongs to Mochi or goes through to the window behind.
+    /// Windows still lets it through wherever the image is fully transparent.
+    pub fn catch(&mut self, solid: bool) {
+        if solid != self.solid {
+            let through = WS_EX_TRANSPARENT as isize;
+            unsafe {
+                let style = GetWindowLongPtrW(self.window.0, GWL_EXSTYLE) & !through;
+                let style = if solid { style } else { style | through };
+                SetWindowLongPtrW(self.window.0, GWL_EXSTYLE, style);
+            }
+            self.solid = solid;
+        }
+    }
+    /// Make the empty pixels around `x`, `y` in the image catch the mouse too,
+    /// so that nothing slips between the hairs.
+    pub fn fill(&mut self, x: i32, y: i32, reach: i32) {
+        let side = self.image.side as i32;
+        let bytes = self.image.bytes();
+        for v in (y - reach).max(0)..(y + reach).min(side) {
+            for u in (x - reach).max(0)..(x + reach).min(side) {
+                let alpha = &mut bytes[(4 * (v * side + u) + 3) as usize];
+                *alpha = (*alpha).max(1);
+            }
         }
     }
     /// Go back above windows that became topmost later.
@@ -145,5 +172,25 @@ impl Overlay {
             }
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn only_a_solid_overlay_catches_the_mouse_and_only_where_it_is_drawn() {
+        let mut overlay = Overlay::new(40).unwrap();
+        overlay.image.bytes().fill(0);
+        overlay.fill(10, 10, 6);
+        overlay.present(300, 300).unwrap();
+        let window = overlay.window.0;
+        let hit = |x, y| unsafe { WindowFromPoint(POINT { x, y }) } == window;
+        assert!(!hit(310, 310));
+        overlay.catch(true);
+        assert!(hit(310, 310));
+        assert!(!hit(335, 335));
+        overlay.catch(false);
+        assert!(!hit(310, 310));
     }
 }

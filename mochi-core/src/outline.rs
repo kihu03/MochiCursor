@@ -53,6 +53,12 @@ impl Outline {
         }
         Self { parts, low, high }
     }
+    pub fn covers(&self, p: Vec2) -> bool {
+        self.parts.iter().any(|&(center, m)| {
+            let p = p - center;
+            p.dot(m * p) < 1.
+        })
+    }
     /// How far the outline must travel along the unit vector `way` to uncover `dot`.
     pub fn escape(&self, dot: Vec2, way: Vec2) -> f32 {
         let mut far = 0.;

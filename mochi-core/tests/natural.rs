@@ -420,3 +420,20 @@ fn mochi_keeps_up_with_the_hand_while_it_somersaults() {
         }
     }
 }
+
+#[test]
+fn mochi_of_any_size_can_be_picked_up_from_any_side() {
+    for pixels in [18., 26., 36., 64.] {
+        for i in 0..8 {
+            let mut s = Scene::new(60.);
+            s.cat.layout(pixels, 14., DESK);
+            s.go(s.dot + way(i) * 250., 0.4, true);
+            s.rest(1.);
+            s.cat.click(s.dot);
+            s.cat.hold(true);
+            s.rest(0.4);
+            s.go(s.dot + Vec2::X * 60., 0.4, true);
+            assert_eq!(s.cat.act(), Some(Act::Hang), "{pixels} {i}");
+        }
+    }
+}

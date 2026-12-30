@@ -267,6 +267,7 @@ fn settings_round_trip_and_reject_incomplete_or_damaged_data() {
         coat: Coat::Calico,
         size: Size::Large,
         outline: true,
+        roam: true,
         laser: false,
         startup: true,
         sound: false,

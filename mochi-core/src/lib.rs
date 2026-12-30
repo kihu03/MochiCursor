@@ -2,6 +2,7 @@
 pub use glam::{Vec2, Vec3};
 mod outline;
 mod rig;
+mod roam;
 mod settings;
 mod sound;
 mod trick;
@@ -9,6 +10,7 @@ use glam::{Mat2, vec3};
 use outline::Outline;
 use rig::{BALL, foot, lead, pulse, rear, smooth, stride};
 pub use rig::{Mark, Part, Rig, Sign};
+use roam::Roam;
 pub use settings::{Coat, Settings, Size};
 pub use sound::Sound;
 use std::f32::consts::{PI, TAU};
@@ -111,7 +113,10 @@ struct Strike {
 pub struct Cat {
     strike: Option<Strike>,
     frame: Frame,
+    /// What Mochi follows: the hand, unless it goes its own way.
     dot: Vec2,
+    hand: Vec2,
+    felt: Vec2,
     /// Left, top, right and bottom of the usable screen around the dot.
     /// Where Mochi may be, on its way to the limits of the screen it is on.
     area: [f32; 4],
@@ -132,6 +137,7 @@ pub struct Cat {
     speed: f32,
     turn: f32,
     tricks: Tricks,
+    roam: Roam,
 }
 fn wrap(angle: f32) -> f32 {
     angle.sin().atan2(angle.cos())
@@ -153,6 +159,8 @@ impl Cat {
                 },
             },
             dot: point,
+            hand: point,
+            felt: point,
             area: [f32::MIN, f32::MIN, f32::MAX, f32::MAX],
             screen: [f32::MIN, f32::MIN, f32::MAX, f32::MAX],
             radius: 14.,
@@ -166,6 +174,7 @@ impl Cat {
             speed: 0.,
             turn: 0.,
             tricks: Tricks::default(),
+            roam: Roam::default(),
         }
     }
     pub fn frame(&self) -> Frame {
@@ -186,6 +195,13 @@ impl Cat {
         self.screen = area;
     }
     pub fn point(&mut self, point: Vec2) {
+        if self.roam.on {
+            if point != self.hand {
+                self.visited(point);
+            }
+            return;
+        }
+        self.hand = point;
         if point == self.dot {
             return;
         }
@@ -328,6 +344,9 @@ impl Cat {
     pub fn click(&mut self, point: Vec2) {
         let asleep = self.frame.pose.sleep > 0.5;
         self.point(point);
+        if self.roam.on && !self.hunts(point) {
+            return;
+        }
         if self.strike.is_some() || !self.free() {
             return;
         }
@@ -531,8 +550,13 @@ impl Cat {
 
     pub fn advance(&mut self, dt: f32) {
         let dt = dt.clamp(0., 0.1);
+        if self.roam.on {
+            self.wander(dt);
+        }
         let step = self.dot - self.seen;
+        let stroke = self.hand - self.felt;
         if dt > 0. {
+            self.felt = self.hand;
             let ahead = (step / dt * LATENCY).clamp_length_max(1.2 * self.frame.pixels);
             // Trust a sudden move little by little, a stop at once.
             self.lead = if step == Vec2::ZERO {
@@ -550,7 +574,7 @@ impl Cat {
                 *side = to;
             }
         }
-        self.sense(dt, step);
+        self.sense(dt, stroke);
         self.play(dt);
         if self.carry(dt) {
             // A somersault never stopped following, so it needs no new start.
@@ -628,6 +652,7 @@ impl Cat {
             self.trail = last - gone.normalize() * leash;
         }
         let resting = step == Vec2::ZERO;
+        let watched = self.watched();
         let f = &mut self.frame;
         let v = target - f.origin;
         let distance = v.length();
@@ -718,12 +743,16 @@ impl Cat {
         s.phase = (s.phase + dt * steps * (s.walk * 2.8).min(1.)) % TAU;
         s.lean = damp(s.lean, (self.turn * 0.15).clamp(-1., 1.), 7., dt);
         let t = s.time;
-        let point = self.dot - f.origin;
+        let point = watched.unwrap_or(self.dot) - f.origin;
         s.yaw = wrap(s.yaw + round * (1. - (-3.6 * dt).exp()));
         let glance =
             (t * 1.75).sin() * pulse(1.1, 1.8, 2.7, self.idle) + pulse(3.6, 4.05, 4.84, self.idle);
         let err = wrap(point.x.atan2(point.y + px * 0.8) - s.yaw);
-        let interest = 1. - smooth(2.1, 3.2, self.idle);
+        let interest = if watched.is_some() {
+            1.
+        } else {
+            1. - smooth(2.1, 3.2, self.idle)
+        };
         s.head_yaw = damp(
             s.head_yaw,
             (err * 0.58).clamp(-0.62, 0.62) * interest + 0.172 * glance,

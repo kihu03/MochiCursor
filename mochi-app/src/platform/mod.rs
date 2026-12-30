@@ -21,6 +21,8 @@ pub use unsupported::{restore_cursor, run};
 pub struct Options {
     /// Drive a scripted pointer and leave the real cursor and settings alone.
     pub demo: bool,
+    /// Let the demo's Mochi go its own way.
+    pub roam: bool,
     /// Quit by itself after this many seconds.
     pub seconds: Option<f32>,
 }

@@ -9,6 +9,7 @@ pub const LASER: i32 = 3;
 pub const OUTLINE: i32 = 4;
 pub const START: i32 = 5;
 pub const SOUND: i32 = 6;
+pub const ROAM: i32 = 7;
 pub const COATS: i32 = 10;
 pub const SIZES: i32 = 20;
 pub const RESTART: u32 = WM_APP + 4;
@@ -32,6 +33,7 @@ pub fn choose(s: &mut Settings, id: i32) {
         OUTLINE => s.outline = !s.outline,
         START => s.startup = !s.startup,
         SOUND => s.sound = !s.sound,
+        ROAM => s.roam = !s.roam,
         _ => {
             if let Some(c) = usize::try_from(id - COATS)
                 .ok()
@@ -149,6 +151,7 @@ impl Tray {
         };
         m.item(PAUSE, &format!("{action}\t{}", self.pause_key), false)?;
         m.separator()?;
+        m.item(ROAM, "Đi lại tự do", s.roam)?;
         let colors = Menu::new()?;
         for (i, label) in ["Kem", "Cam vằn", "Tam thể", "Xám", "Đen"]
             .iter()
@@ -158,7 +161,10 @@ impl Tray {
         }
         m.sub("Màu lông", colors)?;
         let sizes = Menu::new()?;
-        for (i, label) in ["Nhỏ", "Vừa", "Lớn"].iter().enumerate() {
+        for (i, label) in ["Tí hon", "Rất nhỏ", "Nhỏ", "Vừa", "Lớn"]
+            .iter()
+            .enumerate()
+        {
             sizes.item(SIZES + i as i32, label, s.size == Size::ALL[i])?;
         }
         m.sub("Kích thước", sizes)?;
@@ -219,6 +225,7 @@ mod tests {
         for (i, size) in Size::ALL.into_iter().enumerate() {
             assert_eq!(after(SIZES + i as i32), Settings { size, ..base });
         }
+        assert_eq!(after(ROAM), Settings { roam: true, ..base });
         assert_eq!(
             after(LASER),
             Settings {
