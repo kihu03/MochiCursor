@@ -95,7 +95,7 @@ impl Scene {
             part(14, tongue, 7., 0., 0.);
         }
         for i in 0..4 {
-            part(5 + i, r.legs[i], 2., 0., 0.);
+            part(5 + i, r.legs[i], 2., 0., f32::from(i >= 2));
             part(9 + i, r.paws[i], 3., 0., if i < 2 { r.reach } else { 0. });
         }
         s.pieces[13] = Mat4::IDENTITY.to_cols_array_2d();

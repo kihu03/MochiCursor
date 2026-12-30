@@ -447,7 +447,7 @@ impl Rig {
             legs,
             knots,
             tail_width: if dog {
-                1.05 + 0.18 * s.puff
+                0.6 + 0.18 * s.puff
             } else {
                 1. + 0.148 * lo + 0.212 * sl + 0.75 * s.puff
             },
@@ -506,7 +506,7 @@ impl Pose {
             0.185 + 0.07 * self.puff - 0.15 * self.loaf - 0.20 * smooth(0.6, 0.99, self.yaw.cos());
         std::array::from_fn(|i| {
             let u = i as f32 / 6.;
-            let offset = vec3(wag * u, 0.09 + lift * u * u, -0.32 * u);
+            let offset = vec3(wag * u, 0.28 + lift * u * u, -0.23 * u);
             base + axis * offset * (1. - 0.56 * self.curl - 0.36 * self.hang)
         })
     }

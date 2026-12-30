@@ -68,7 +68,10 @@ vec3 bodyPaint(vec3 p){
  if(corgi){
   float bib=aa(.28+.11*p.y-.46*p.y*p.y-.052*cos(6.*p.x)-p.z);
   float belly=aa(p.y+.49-.18*p.z-.07*cos(7.*p.z));
-  float rump=oval(vec3(abs(p.x)-.38,p.y+.34,p.z+.99),vec3(.42,.61,.46));
+  // A heart: a cheek on either side of the tail, and the tip between the legs.
+  vec2 h=vec2(abs(p.x),p.y+.12);
+  float rump=aa(length(vec2(h.x/.66,(h.y-.80*sqrt(h.x+.002)+.25)/.50))-1.)*step(p.z,0.);
+  belly*=smoothstep(-.62,-.50,p.z);
   c=mix(c,stripe,.26*smoothstep(.34,.98,p.y));
   c=mix(c,milk,max(bib,max(belly,rump)));
  }else if(tabby()){
@@ -90,7 +93,7 @@ vec3 bodyPaint(vec3 p){
 }
 vec3 tailPaint(float t){
  vec3 c=base;
- if(corgi)return mix(c,milk,aa(.75-t+.038*cos(6.283*st.x)));
+ if(corgi)return milk;
  if(tabby()){
   float k=sin(27.*t-1.+.27*sin(6.283*st.x));
   c=mix(c,stripe,.84*aa(.05-k)*smoothstep(.133,.222,t));
@@ -115,7 +118,8 @@ vec3 earPaint(){
 }
 vec3 pawPaint(){
  vec3 c=coat==2?milk:base;
- if(corgi)c=milk;
+ // Red thighs set off the heart; the socks are white.
+ if(corgi)c=mix(base,milk,part==2?max(1.-pad,smoothstep(.08,.16,-q.y)):1.);
  if(tabby())c=mix(c,milk,part==2?smoothstep(.032,.342,-q.y+.04*sin(6.*q.x)):1.);
  if(part==3){
   vec2 p=q.xz;

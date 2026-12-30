@@ -198,13 +198,14 @@ impl Mesh {
         });
     }
     fn corgi(&mut self) {
-        // A long barrel with rounded haunches on either side of the bobtail.
-        self.ball(0..1, 72, 48, |x, y, z| {
-            let rump = bell((x.abs() - 0.37) / 0.31) * bell((y + 0.2) / 0.59);
+        // A long barrel that ends in two round cheeks with a cleft between.
+        self.ball(0..1, 112, 72, |x, y, z| {
+            let rump = bell((x.abs() - 0.42) / 0.27) * bell((y + 0.02) / 0.5);
+            let cleft = bell(x / 0.13) * bell((y + 0.12) / 0.55);
             vec3(
                 x * (1. + 0.32 * z * z - 0.06 * y),
                 y * (1. + 0.31 * z * z),
-                z * (1. + 0.075 * rump * (-z).max(0.)),
+                z * (1. + (0.13 * rump - 0.1 * cleft) * (-z).max(0.)),
             )
         });
         self.ball(1..2, 128, 84, |x, y, z| {
