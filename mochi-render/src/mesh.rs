@@ -20,7 +20,7 @@ pub struct Mesh {
     batches: Vec<(Range<u32>, Range<u32>)>,
     cat: Range<usize>,
     corgi: Range<usize>,
-    pub tail: usize,
+    pub cat_tail: Range<usize>,
 }
 fn bell(x: f32) -> f32 {
     (-x * x).exp()
@@ -100,7 +100,7 @@ impl Mesh {
             batches: vec![],
             cat: 0..0,
             corgi: 0..0,
-            tail: 0,
+            cat_tail: 0..0,
         };
         mesh.ball(0..1, 64, 48, |x, y, z| {
             vec3(
@@ -145,6 +145,9 @@ impl Mesh {
             ],
         ];
         mesh.ears(edge, vec3(0.012, 0.068, 0.), 0.44);
+        let tail = mesh.vertices.len();
+        mesh.surface(13..14, 22, 46, true, |_, _, _| (Vec3::ZERO, [0., 0.]));
+        mesh.cat_tail = tail..mesh.vertices.len();
         mesh.cat = 0..mesh.batches.len();
         mesh.corgi();
         mesh.corgi = mesh.cat.end..mesh.batches.len();
@@ -160,8 +163,6 @@ impl Mesh {
                 z * if z > 0. { 1. - 0.135 * toes } else { 1. },
             )
         });
-        mesh.tail = mesh.vertices.len();
-        mesh.surface(13..14, 22, 46, true, |_, _, _| (Vec3::ZERO, [0., 0.]));
         mesh
     }
     fn ears(&mut self, edge: [[[f32; 2]; 4]; 3], pivot: Vec3, height: f32) {
@@ -200,12 +201,13 @@ impl Mesh {
     fn corgi(&mut self) {
         // A long barrel that ends in two round cheeks with a cleft between.
         self.ball(0..1, 112, 72, |x, y, z| {
-            let rump = bell((x.abs() - 0.42) / 0.27) * bell((y + 0.02) / 0.5);
-            let cleft = bell(x / 0.13) * bell((y + 0.12) / 0.55);
+            let rear = (-z).max(0.).powi(2);
+            let cheek = bell((x.abs() - 0.32) / 0.32) * bell((y + 0.08) / 0.47);
+            let cleft = bell(x / 0.14) * bell((y + 0.18) / 0.58);
             vec3(
-                x * (1. + 0.32 * z * z - 0.06 * y),
-                y * (1. + 0.31 * z * z),
-                z * (1. + (0.13 * rump - 0.1 * cleft) * (-z).max(0.)),
+                x * (1. + 0.32 * z * z - 0.06 * y + 0.07 * rear * cheek),
+                y * (1. + 0.31 * z * z) - 0.048 * rear * cheek,
+                z - rear * (0.105 * cheek - 0.128 * cleft),
             )
         });
         self.ball(1..2, 128, 84, |x, y, z| {
@@ -228,6 +230,20 @@ impl Mesh {
             0.7,
         );
         self.ball(14..15, 28, 18, |x, y, z| vec3(x, y, z - 0.32 * y * y));
+        // Sweep a few soft locks up from the sides of the bobtail.
+        self.ball(13..14, 64, 48, |x, y, z| {
+            let t = 0.5 + 0.5 * y;
+            let tip = t.powi(8);
+            let lock = |d| bell(vec3(x, y, z).distance(d) / 0.42);
+            let sides = lock(vec3(0.97, 0.18, 0.04)) + lock(vec3(-0.96, 0.09, -0.24));
+            let tuft = sides + lock(vec3(0.26, 0.28, -0.92)) + lock(vec3(-0.54, 0., 0.84));
+            let r = 1. + 0.21 * tuft;
+            vec3(
+                x * r + 0.43 * tip,
+                t + 0.18 * tuft,
+                z * r + 0.58 * tip + 0.13 * sides,
+            )
+        });
     }
     pub fn batches(&self, pet: Pet) -> impl Iterator<Item = &(Range<u32>, Range<u32>)> {
         let parts = match pet {
@@ -239,7 +255,7 @@ impl Mesh {
             .chain(&self.batches[self.corgi.end..])
     }
     // Parallel transport keeps the rings smooth through tight bends and the sleeping curl.
-    pub fn update_tail(&mut self, rig: &Rig) -> [Vec3; 4] {
+    pub fn update_cat_tail(&mut self, rig: &Rig) -> [Vec3; 4] {
         let p = &rig.knots;
         let centers: [Vec3; 41] = std::array::from_fn(|i| {
             let t = i as f32 * 6. / 40.;
@@ -267,7 +283,8 @@ impl Mesh {
                 t * 0.914 + 0.086 * s,
             )
         });
-        fill(&mut self.vertices[self.tail..], 22, 46, true, |u, _, j| {
+        let vertices = &mut self.vertices[self.cat_tail.clone()];
+        fill(vertices, 22, 46, true, |u, _, j| {
             let (p, a, b, t) = rings[j];
             let (s, c) = (TAU * u).sin_cos();
             (p + c * a + s * b, [u, t])

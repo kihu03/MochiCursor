@@ -447,7 +447,7 @@ impl Rig {
             legs,
             knots,
             tail_width: if dog {
-                0.6 + 0.18 * s.puff
+                0.97 + 0.17 * s.puff - 0.30 * curl - 0.18 * hang
             } else {
                 1. + 0.148 * lo + 0.212 * sl + 0.75 * s.puff
             },
@@ -501,14 +501,12 @@ impl Pose {
         let wag =
             (self.time * 9. + self.phase).sin() * (0.08 + 0.12 * self.happy + 0.09 * self.walk);
         let wag = wag * (1. - self.sleep);
-        let base = body.center - body.axes.z_axis * 0.84;
         let lift =
-            0.185 + 0.07 * self.puff - 0.15 * self.loaf - 0.20 * smooth(0.6, 0.99, self.yaw.cos());
-        std::array::from_fn(|i| {
-            let u = i as f32 / 6.;
-            let offset = vec3(wag * u, 0.28 + lift * u * u, -0.23 * u);
-            base + axis * offset * (1. - 0.56 * self.curl - 0.36 * self.hang)
-        })
+            0.30 + 0.06 * self.puff - 0.14 * self.loaf - 0.39 * smooth(0.6, 0.94, self.yaw.cos());
+        let scale = 1. - 0.42 * self.curl - 0.29 * self.hang;
+        let base = body.center - body.axes.z_axis * 0.81 + axis.y_axis * (0.25 * scale);
+        let tail = axis * vec3(wag, lift, -0.29) * scale;
+        std::array::from_fn(|i| base + tail * (i as f32 / 6.))
     }
     fn cat_tail(
         self,

@@ -68,12 +68,17 @@ vec3 bodyPaint(vec3 p){
  if(corgi){
   float bib=aa(.28+.11*p.y-.46*p.y*p.y-.052*cos(6.*p.x)-p.z);
   float belly=aa(p.y+.49-.18*p.z-.07*cos(7.*p.z));
-  // A heart: a cheek on either side of the tail, and the tip between the legs.
-  vec2 h=vec2(abs(p.x),p.y+.12);
-  float rump=aa(length(vec2(h.x/.66,(h.y-.80*sqrt(h.x+.002)+.25)/.50))-1.)*step(p.z,0.);
+  // The two white cheeks meet under the tail and taper between the legs.
+  vec2 h=vec2(sqrt(sq(p.x)+.0004),p.y-.05+.009*sin(8.*p.x));
+  h.y+=1.12*h.x*min(0.,h.y)*smoothstep(0.,.42,-h.y);
+  float tuck=min(0.,h.y);
+  float rim=length(vec2((h.x-.37+.85*sq(tuck))/.39,h.y/(.52-.39*tuck)))-1.;
+  float fuzz=max(.03,.55*fwidth(rim));
+  float rump=(1.-smoothstep(-fuzz,fuzz,rim))*step(p.z,0.);
   belly*=smoothstep(-.62,-.50,p.z);
   c=mix(c,stripe,.26*smoothstep(.34,.98,p.y));
   c=mix(c,milk,max(bib,max(belly,rump)));
+  c*=1.-vec3(.074,.105,.094)*rump*exp(-sq(p.x/.11)-sq((p.y+.04)/.50));
  }else if(tabby()){
   float a=atan(p.x,p.y);
   for(int i=0;i<3;i++){

@@ -3,7 +3,7 @@
 mod mesh;
 mod sheets;
 use bytemuck::{Pod, Zeroable};
-use glam::{Mat4, Vec3};
+use glam::{Mat3, Mat4, Vec3};
 use mesh::{Mesh, Vertex};
 use mochi_core::{Coat, Pet, Pose, Rig};
 pub use sheets::{laser, render_sheet};
@@ -55,7 +55,6 @@ struct Scene {
 impl Scene {
     fn new(mesh: &mut Mesh, pose: Pose, style: Style, span: f32, cy: f32, side: u32) -> Self {
         let r = Rig::new(pose);
-        let tail = mesh.update_tail(&r);
         let coat = match pose.pet {
             Pet::Cat => style.coat as usize,
             Pet::Corgi => 5,
@@ -98,7 +97,19 @@ impl Scene {
             part(5 + i, r.legs[i], 2., 0., f32::from(i >= 2));
             part(9 + i, r.paws[i], 3., 0., if i < 2 { r.reach } else { 0. });
         }
-        s.pieces[13] = Mat4::IDENTITY.to_cols_array_2d();
+        let tail = if pose.pet == Pet::Corgi {
+            let p = r.knots;
+            let lift = p[6] - p[0];
+            let up = r.body.axes.x_axis.cross(lift).normalize();
+            let right = lift.normalize().cross(up);
+            let width = 0.15 * r.tail_width;
+            let axes = Mat3::from_cols(right * width, lift, up * width);
+            s.pieces[13] = Mat4::from_mat3_translation(axes, p[0]).to_cols_array_2d();
+            [p[1], p[2], p[3], p[4]]
+        } else {
+            s.pieces[13] = Mat4::IDENTITY.to_cols_array_2d();
+            mesh.update_cat_tail(&r)
+        };
         s.meta[13][0] = 4.;
         let mut shadow = |i: usize, center: Vec3, obstacle: f32, radius: f32, strength: f32| {
             s.block[i] = center.extend(obstacle).into();
@@ -378,11 +389,14 @@ impl Renderer {
         let scene = Scene::new(&mut self.mesh, pose, style, span, cy, side);
         self.queue
             .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&scene));
-        self.queue.write_buffer(
-            &self.vertices,
-            (self.mesh.tail * size_of::<Vertex>()) as u64,
-            bytemuck::cast_slice(&self.mesh.vertices[self.mesh.tail..]),
-        );
+        if pose.pet == Pet::Cat {
+            let tail = self.mesh.cat_tail.clone();
+            self.queue.write_buffer(
+                &self.vertices,
+                (tail.start * size_of::<Vertex>()) as u64,
+                bytemuck::cast_slice(&self.mesh.vertices[tail]),
+            );
+        }
         let mut commands = self.device.create_command_encoder(&Default::default());
         for fur in [true, false] {
             let mut pass = commands.begin_render_pass(&gpu::RenderPassDescriptor {
