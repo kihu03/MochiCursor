@@ -32,6 +32,7 @@ void main(){
  q=pos;st=uv;
  vec3 p=model*pos+shift;
  vec3 n=normalize(transpose(inverse(model))*norm);
+ float a=0.;
  // Round the sockets where the moving limbs, ear backs and tail meet the coat.
  if(part==2 || part==4 || part==5) {
   bool ears=part==5;
@@ -40,13 +41,15 @@ void main(){
   vec3 parent=normalize(transpose(inv)*local);
   float weight=1.-smoothstep(.97,1.19,length(local));
   if(ears)weight*=smoothstep(.84,1.17,uv.x);
-  if(part==4)weight*=1.-smoothstep(.20,.34,uv.y);
+  if(part==4 && coat==5){
+   weight=(1.-smoothstep(1.,1.26,length(local)))*(1.-smoothstep(.36,.68,uv.y));
+   a=1.17*weight;
+  }else if(part==4)weight*=1.-smoothstep(.20,.34,uv.y);
   n=normalize(mix(n,parent,.78*weight));
  }
  N=view*n;
  vec3 v=view*(p-center);
  gl_Position=vec4(v.xy/span,0.5-v.z*.105,1.);
- float a=0.;
  if(part!=0)a+=occlude(p,n,block[0]);
  if(part!=1)a+=occlude(p,n,block[1]);
  if(part!=2&&part!=3)for(int i=2;i<6;++i)a+=occlude(p,n,block[i])*.54;

@@ -230,19 +230,12 @@ impl Mesh {
             0.7,
         );
         self.ball(14..15, 28, 18, |x, y, z| vec3(x, y, z - 0.32 * y * y));
-        // Sweep a few soft locks up from the sides of the bobtail.
         self.ball(13..14, 64, 48, |x, y, z| {
             let t = 0.5 + 0.5 * y;
-            let tip = t.powi(8);
-            let lock = |d| bell(vec3(x, y, z).distance(d) / 0.42);
-            let sides = lock(vec3(0.97, 0.18, 0.04)) + lock(vec3(-0.96, 0.09, -0.24));
-            let tuft = sides + lock(vec3(0.26, 0.28, -0.92)) + lock(vec3(-0.54, 0., 0.84));
-            let r = 1. + 0.21 * tuft;
-            vec3(
-                x * r + 0.43 * tip,
-                t + 0.18 * tuft,
-                z * r + 0.58 * tip + 0.13 * sides,
-            )
+            let sweep = bell((z - 0.50 * y + 0.23) / 0.33) * bell((y - 0.24) / 0.52);
+            let r = 0.97 - 0.29 * y + 0.10 * sweep;
+            let bend = 0.35 * (1. - t) - 0.36 * (PI * t).sin() + 0.53 * t.powi(4);
+            vec3(x * r - 0.21 * t * t, t + 0.055 * sweep, 0.98 * z * r + bend)
         });
     }
     pub fn batches(&self, pet: Pet) -> impl Iterator<Item = &(Range<u32>, Range<u32>)> {
