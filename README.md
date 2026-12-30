@@ -40,6 +40,6 @@ This only happens if the program is killed. Start it again, or run `MochiCursor.
 
 Use `--demo` or `--demo --corgi` for a scripted pointer that leaves the real cursor and settings alone. Add `--roam` to let the pet go its own way and `--seconds N` to quit automatically. `scripts/probe.py` watches a run from outside.
 
-`--render out.png headings|poses|tricks|coats|laser|overview` writes a test sheet. Prefix `headings`, `poses`, `tricks` or `overview` with `corgi-` for the dog. Use `real-size` to compare both pets at 36, 48 and 64 pixels per unit on light and dark backgrounds.
+`--render out.png headings|poses|tricks|coats|laser|overview` writes a test sheet. Prefix `headings`, `poses`, `tricks` or `overview` with `corgi-` for the dog. Use `real-size` to compare both pets at 18, 26 and 36 pixels per unit, the three smallest sizes, on light and dark backgrounds.
 
-Decisions are in `docs/adr`. The earlier 2D C# version is on branch `main`.
+Decisions are in `docs/adr`. The earlier 2D C# version is only in the history, at commit `3becba2`.
