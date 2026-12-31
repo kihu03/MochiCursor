@@ -102,7 +102,7 @@ impl Scene {
             let lift = p[6] - p[0];
             let up = r.body.axes.x_axis.cross(lift).normalize();
             let right = lift.normalize().cross(up);
-            let width = 0.15 * r.tail_width;
+            let width = 0.235 * r.tail_width;
             let axes = Mat3::from_cols(right * width, lift, up * width);
             s.pieces[13] = Mat4::from_mat3_translation(axes, p[0]).to_cols_array_2d();
             [p[1], p[2], p[3], p[4]]

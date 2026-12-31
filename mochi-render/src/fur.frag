@@ -68,17 +68,16 @@ vec3 bodyPaint(vec3 p){
  if(corgi){
   float bib=aa(.28+.11*p.y-.46*p.y*p.y-.052*cos(6.*p.x)-p.z);
   float belly=aa(p.y+.49-.18*p.z-.07*cos(7.*p.z));
-  // The two white cheeks meet under the tail and taper between the legs.
-  vec2 h=vec2(sqrt(sq(p.x)+.0004),p.y-.05+.009*sin(8.*p.x));
-  h.y+=1.12*h.x*min(0.,h.y)*smoothstep(0.,.42,-h.y);
-  float tuck=min(0.,h.y);
-  float rim=length(vec2((h.x-.37+.85*sq(tuck))/.39,h.y/(.52-.39*tuck)))-1.;
-  float fuzz=max(.03,.55*fwidth(rim));
-  float rump=(1.-smoothstep(-fuzz,fuzz,rim))*step(p.z,0.);
+  // Red fades through apricot into two cream cheeks below the heart.
+  float rise=p.y-.74+1.5*sq(p.x)/(1.+.5*sq(p.x));
+  float rump=(1.-smoothstep(-.20,.16,rise))*(1.-smoothstep(-.78,-.42,p.z));
+  // A cream halo sets the whole heart off from the red.
+  float halo=length(vec2(p.x/.80,(p.y-.29)/.85));
+  rump=max(rump,(1.-smoothstep(.66,1.02,halo))*step(p.z,0.));
   belly*=smoothstep(-.62,-.50,p.z);
   c=mix(c,stripe,.26*smoothstep(.34,.98,p.y));
   c=mix(c,milk,max(bib,max(belly,rump)));
-  c*=1.-vec3(.074,.105,.094)*rump*exp(-sq(p.x/.11)-sq((p.y+.04)/.50));
+  c*=1.-vec3(.074,.105,.094)*rump*exp(-sq(p.x/.13)-sq((p.y+.55)/.42));
  }else if(tabby()){
   float a=atan(p.x,p.y);
   for(int i=0;i<3;i++){
@@ -98,7 +97,8 @@ vec3 bodyPaint(vec3 p){
 }
 vec3 tailPaint(float t){
  vec3 c=base;
- if(corgi)return milk;
+ // Paler than the back, warmer than the cheeks, so the heart reads on both.
+ if(corgi)return mix(base,vec3(1.,.86,.60),.34);
  if(tabby()){
   float k=sin(27.*t-1.+.27*sin(6.283*st.x));
   c=mix(c,stripe,.84*aa(.05-k)*smoothstep(.133,.222,t));
@@ -123,8 +123,8 @@ vec3 earPaint(){
 }
 vec3 pawPaint(){
  vec3 c=coat==2?milk:base;
- // Red thighs set off the heart; the socks are white.
- if(corgi)c=mix(base,milk,part==2?max(1.-pad,smoothstep(.08,.16,-q.y)):1.);
+ // The backs of the thighs carry on the cream of the rump; the socks are white.
+ if(corgi)c=mix(base,milk,part==2?max(max(1.-pad,smoothstep(.08,.16,-q.y)),smoothstep(-.70,.45,-q.z)):1.);
  if(tabby())c=mix(c,milk,part==2?smoothstep(.032,.342,-q.y+.04*sin(6.*q.x)):1.);
  if(part==3){
   vec2 p=q.xz;

@@ -199,15 +199,16 @@ impl Mesh {
         });
     }
     fn corgi(&mut self) {
-        // A long barrel that ends in two round cheeks with a cleft between.
+        // A long barrel that swells into a plush, round rump. The cheeks part softly
+        // below the tail; the rounded |x| keeps the middle free of a crease.
         self.ball(0..1, 112, 72, |x, y, z| {
             let rear = (-z).max(0.).powi(2);
-            let cheek = bell((x.abs() - 0.32) / 0.32) * bell((y + 0.08) / 0.47);
-            let cleft = bell(x / 0.14) * bell((y + 0.18) / 0.58);
+            let cheek = bell(((x * x + 0.012).sqrt() - 0.34) / 0.40) * bell((y + 0.24) / 0.56);
+            let cleft = bell(x / 0.19) * bell((y + 0.52) / 0.42);
             vec3(
-                x * (1. + 0.32 * z * z - 0.06 * y + 0.07 * rear * cheek),
-                y * (1. + 0.31 * z * z) - 0.048 * rear * cheek,
-                z - rear * (0.105 * cheek - 0.128 * cleft),
+                x * (1. + 0.32 * z * z - 0.06 * y + 0.12 * rear * cheek),
+                y * (1. + 0.31 * z * z - 0.10 * rear) - 0.03 * rear * cheek,
+                z - rear * (0.10 * cheek - 0.12 * cleft),
             )
         });
         self.ball(1..2, 128, 84, |x, y, z| {
@@ -231,11 +232,13 @@ impl Mesh {
         );
         self.ball(14..15, 28, 18, |x, y, z| vec3(x, y, z - 0.32 * y * y));
         self.ball(13..14, 64, 48, |x, y, z| {
-            let t = 0.5 + 0.5 * y;
-            let sweep = bell((z - 0.50 * y + 0.23) / 0.33) * bell((y - 0.24) / 0.52);
-            let r = 0.97 - 0.29 * y + 0.10 * sweep;
-            let bend = 0.35 * (1. - t) - 0.36 * (PI * t).sin() + 0.53 * t.powi(4);
-            vec3(x * r - 0.21 * t * t, t + 0.055 * sweep, 0.98 * z * r + bend)
+            // The bobtail is a plump heart, point down. Its poles face along the body,
+            // so the rings follow the outline.
+            let (x, y, z) = (z, x, y);
+            let lobe = (x * x + 0.006).sqrt();
+            let notch = bell(x / 0.30) * bell((y - 0.85) / 0.45);
+            let thick = if z < 0. { 0.72 - 0.16 * notch } else { 1.25 };
+            vec3(x, (y + 0.80 * lobe + 1.) / 2.28, z * thick)
         });
     }
     pub fn batches(&self, pet: Pet) -> impl Iterator<Item = &(Range<u32>, Range<u32>)> {

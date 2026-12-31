@@ -42,8 +42,9 @@ void main(){
   float weight=1.-smoothstep(.97,1.19,length(local));
   if(ears)weight*=smoothstep(.84,1.17,uv.x);
   if(part==4 && coat==5){
-   weight=(1.-smoothstep(1.,1.26,length(local)))*(1.-smoothstep(.36,.68,uv.y));
-   a=1.17*weight;
+   // Only the rim that sinks into the rump; the heart itself stands proud.
+   weight=smoothstep(.40,.62,uv.y);
+   a=.95*weight;
   }else if(part==4)weight*=1.-smoothstep(.20,.34,uv.y);
   n=normalize(mix(n,parent,.78*weight));
  }

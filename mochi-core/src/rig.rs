@@ -501,11 +501,10 @@ impl Pose {
         let wag =
             (self.time * 9. + self.phase).sin() * (0.08 + 0.12 * self.happy + 0.09 * self.walk);
         let wag = wag * (1. - self.sleep);
-        let lift =
-            0.32 + 0.05 * self.puff - 0.12 * self.loaf - 0.38 * smooth(0.6, 0.94, self.yaw.cos());
-        let scale = 1. - 0.42 * self.curl - 0.29 * self.hang;
-        let base = body.center - body.axes.z_axis * 0.69 + body.axes.y_axis * (0.57 * scale);
-        let tail = axis * vec3(wag, lift, -0.42) * scale;
+        let scale = 1. - 0.3 * self.curl - 0.12 * self.hang;
+        // The point of the heart sits on the rump and the lobes stand off it.
+        let base = body.center - body.axes.z_axis * 0.98 - body.axes.y_axis * 0.16;
+        let tail = axis * vec3(wag, 0.42 + 0.05 * self.puff, -0.02) * scale;
         std::array::from_fn(|i| base + tail * (i as f32 / 6.))
     }
     fn cat_tail(

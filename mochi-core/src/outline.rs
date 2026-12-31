@@ -68,9 +68,11 @@ impl Outline {
         for part in rig.paws.iter().chain(&rig.legs) {
             add(part.center, part.axes, 1.1);
         }
+        // Wide enough for the lobes of the heart-shaped bobtail.
+        let tail = if dog { 0.24 } else { 0.19 };
         for pair in rig.knots.windows(2) {
             for t in [0., 0.5, 1.] {
-                let r = Mat3::from_diagonal(Vec3::splat(0.19 * rig.tail_width));
+                let r = Mat3::from_diagonal(Vec3::splat(tail * rig.tail_width));
                 add(pair[0].lerp(pair[1], t), r, 1.);
             }
         }
